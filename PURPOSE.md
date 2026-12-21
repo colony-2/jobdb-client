@@ -1,0 +1,3 @@
+# JobDB Client purpose
+
+JobDB Client owns the portable Go runtime contract, Go worker SDK, HTTP client, and `jobdb` CLI. The SDK works with an embedded runtime supplied by the server module or a remote runtime over HTTP. The `jobdb` executable reuses server commands so existing simple deployments continue to work; this composition does not make the importable client module depend on server code. JobDB Client owns client tests and interoperability checks. The separate JobDB cell owns the `jobdb-server` CLI and reusable server commands, the toy and SQLite runtimes, HTTP serving and its wire specification, and supported server and backend extension APIs.
