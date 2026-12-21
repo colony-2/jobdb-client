@@ -1,0 +1,381 @@
+[
+  {
+    "record": {
+      "version": 4,
+      "kind": "header",
+      "activation": "3LRbPheRfeNTuDxCyX8bviHAiVv",
+      "versions": {
+        "execution_pattern_version": 4,
+        "jobdb_version": "(devel)"
+      },
+      "at": "2026-10-31T04:10:04.1815458Z",
+      "deadline": "0001-01-01T00:00:00Z",
+      "total_deadline": "0001-01-01T00:00:00Z",
+      "wake_at": "0001-01-01T00:00:00Z"
+    },
+    "identity": "1bccea78bee7164f0a1035fd4141fd485cafb28539730e16516cf28d0cbe8ad2"
+  },
+  {
+    "record": {
+      "version": 4,
+      "kind": "activation",
+      "activation": "3LRbPheRfeNTuDxCyX8bviHAiVv",
+      "versions": {
+        "execution_pattern_version": 4,
+        "jobdb_version": "(devel)"
+      },
+      "at": "2026-10-31T04:10:04.181659675Z",
+      "deadline": "0001-01-01T00:00:00Z",
+      "total_deadline": "0001-01-01T00:00:00Z",
+      "wake_at": "0001-01-01T00:00:00Z"
+    },
+    "identity": "d0dde52ae663bb1c3aa9fc333a80421bd491bab9a34306012489ee3fbbfb4610"
+  },
+  {
+    "record": {
+      "version": 4,
+      "kind": "scope",
+      "id": "/scope:\"$job\"#1",
+      "at": "2026-10-31T04:10:04.1815458Z",
+      "descriptor": {
+        "total_timeout": 0,
+        "attempt_timeout": 0,
+        "retry": {
+          "InitialInterval": 0,
+          "BackoffCoefficient": 1,
+          "MaximumInterval": 0,
+          "MaximumAttempts": 1,
+          "NonRetryableErrorTypes": null
+        }
+      },
+      "deadline": "0001-01-01T00:00:00Z",
+      "total_deadline": "0001-01-01T00:00:00Z",
+      "wake_at": "0001-01-01T00:00:00Z"
+    },
+    "identity": "be8c3b8174413b2b8787e4ed18d950ec0eb26fbee3d1876233caa87553fbacb5"
+  },
+  {
+    "record": {
+      "version": 4,
+      "kind": "attempt",
+      "id": "/scope:\"$job\"#1/attempt:1",
+      "at": "2026-10-31T04:10:04.1815458Z",
+      "attempt": 1,
+      "deadline": "0001-01-01T00:00:00Z",
+      "total_deadline": "0001-01-01T00:00:00Z",
+      "wake_at": "0001-01-01T00:00:00Z"
+    },
+    "identity": "db0df27b87b2d868fdcd0f7f67f683a98987b395112fb2205faf100fc2addb22"
+  },
+  {
+    "record": {
+      "version": 4,
+      "kind": "scope",
+      "id": "/scope:\"$job\"#1/attempt:1/scope:\"caught\"#1",
+      "at": "2026-10-31T04:10:04.1815458Z",
+      "descriptor": {
+        "total_timeout": 0,
+        "attempt_timeout": 0,
+        "retry": {
+          "InitialInterval": 0,
+          "BackoffCoefficient": 1,
+          "MaximumInterval": 0,
+          "MaximumAttempts": 1,
+          "NonRetryableErrorTypes": null
+        },
+        "rules": [
+          "recover"
+        ]
+      },
+      "deadline": "0001-01-01T00:00:00Z",
+      "total_deadline": "0001-01-01T00:00:00Z",
+      "wake_at": "0001-01-01T00:00:00Z"
+    },
+    "identity": "02735425b9831d727b8c77e6c38e674e8b5039915efbd3667fc734a457fb462a"
+  },
+  {
+    "record": {
+      "version": 4,
+      "kind": "attempt",
+      "id": "/scope:\"$job\"#1/attempt:1/scope:\"caught\"#1/attempt:1",
+      "at": "2026-10-31T04:10:04.1815458Z",
+      "attempt": 1,
+      "deadline": "0001-01-01T00:00:00Z",
+      "total_deadline": "0001-01-01T00:00:00Z",
+      "wake_at": "0001-01-01T00:00:00Z"
+    },
+    "identity": "c99b87f4d9cf3f3a3e163c0c68d05673ee768d7b4d69f3aa2466128a5bae5733"
+  },
+  {
+    "record": {
+      "version": 4,
+      "kind": "result",
+      "id": "/scope:\"$job\"#1/attempt:1/scope:\"caught\"#1/attempt:1",
+      "at": "2026-10-31T04:10:04.181635634Z",
+      "deadline": "0001-01-01T00:00:00Z",
+      "total_deadline": "0001-01-01T00:00:00Z",
+      "error_kind": "AppError",
+      "error": {
+        "message": "original",
+        "level": "error"
+      },
+      "retryable": true,
+      "wake_at": "0001-01-01T00:00:00Z"
+    },
+    "identity": "4371c4bee31c27154ab1bc472623c2960d5e8ad2d95a885bda51adddda411108"
+  },
+  {
+    "record": {
+      "version": 4,
+      "kind": "catch",
+      "id": "/scope:\"$job\"#1/attempt:1/scope:\"caught\"#1/attempt:1",
+      "at": "2026-10-31T04:10:04.181639467Z",
+      "deadline": "0001-01-01T00:00:00Z",
+      "total_deadline": "0001-01-01T00:00:00Z",
+      "rule": "recover",
+      "wake_at": "0001-01-01T00:00:00Z"
+    },
+    "identity": "6e890fe427ce732be3e4a372788bc0f059727d86a1d4baffd98e5f9095dea902"
+  },
+  {
+    "record": {
+      "version": 4,
+      "kind": "handled",
+      "id": "/scope:\"$job\"#1/attempt:1/scope:\"caught\"#1/attempt:1",
+      "at": "2026-10-31T04:10:04.181648634Z",
+      "deadline": "0001-01-01T00:00:00Z",
+      "total_deadline": "0001-01-01T00:00:00Z",
+      "output": {
+        "data": "recovered"
+      },
+      "disposition": "handled",
+      "wake_at": "0001-01-01T00:00:00Z"
+    },
+    "identity": "d67868ec15d4962319ecca6b9c26fcf8064ad62ce6f9ca9c2dd354e861ec68c1"
+  },
+  {
+    "record": {
+      "version": 4,
+      "kind": "decision",
+      "id": "/scope:\"$job\"#1/attempt:1/scope:\"caught\"#1/attempt:1",
+      "at": "2026-10-31T04:10:04.181658384Z",
+      "deadline": "0001-01-01T00:00:00Z",
+      "total_deadline": "0001-01-01T00:00:00Z",
+      "disposition": "handled",
+      "wake_at": "0001-01-01T00:00:00Z"
+    },
+    "identity": "88b5cec6fb98b5f378969ce0c46ec08b15f75bbd1f9d5c832bc9c9a376145076"
+  },
+  {
+    "record": {
+      "version": 4,
+      "kind": "result",
+      "id": "/scope:\"$job\"#1/attempt:1",
+      "activation": "3LRbPheRfeNTuDxCyX8bviHAiVv",
+      "at": "2026-10-31T04:10:04.181659509Z",
+      "deadline": "0001-01-01T00:00:00Z",
+      "total_deadline": "0001-01-01T00:00:00Z",
+      "output": {
+        "data": "recovered"
+      },
+      "wake_at": "0001-01-01T00:00:00Z"
+    },
+    "identity": "ef466f0b0d28291fae9277623fe9dc2900343d9a611f73b386550dc58feeebb8"
+  },
+  {
+    "record": {
+      "version": 4,
+      "kind": "header",
+      "activation": "3LLggfWEKaZU0ZnfsoTKbwZpO9Q",
+      "versions": {
+        "execution_pattern_version": 4,
+        "jobdb_version": "(devel)"
+      },
+      "at": "2026-10-29T01:54:34.367270958Z",
+      "deadline": "0001-01-01T00:00:00Z",
+      "total_deadline": "0001-01-01T00:00:00Z",
+      "wake_at": "0001-01-01T00:00:00Z"
+    },
+    "identity": "6282ca770ea10bcb00ba269b3a026b989e1f5933f3a6875de874f35225babcf5"
+  },
+  {
+    "record": {
+      "version": 4,
+      "kind": "activation",
+      "activation": "3LLggfWEKaZU0ZnfsoTKbwZpO9Q",
+      "versions": {
+        "execution_pattern_version": 4,
+        "jobdb_version": "(devel)"
+      },
+      "at": "2026-10-29T01:54:34.367456916Z",
+      "deadline": "0001-01-01T00:00:00Z",
+      "total_deadline": "0001-01-01T00:00:00Z",
+      "wake_at": "0001-01-01T00:00:00Z"
+    },
+    "identity": "d131b17e59b13bed0e5f9cf46b5042d9b65f66c67005a1b46e75011f00422172"
+  },
+  {
+    "record": {
+      "version": 4,
+      "kind": "scope",
+      "id": "/scope:\"$job\"#1",
+      "at": "2026-10-29T01:54:34.367270958Z",
+      "descriptor": {
+        "total_timeout": 0,
+        "attempt_timeout": 0,
+        "retry": {
+          "InitialInterval": 0,
+          "BackoffCoefficient": 1,
+          "MaximumInterval": 0,
+          "MaximumAttempts": 1,
+          "NonRetryableErrorTypes": null
+        }
+      },
+      "deadline": "0001-01-01T00:00:00Z",
+      "total_deadline": "0001-01-01T00:00:00Z",
+      "wake_at": "0001-01-01T00:00:00Z"
+    },
+    "identity": "2343672f7c2b941fddaee378f81b8ae42b792ae67bf6401fae337e2fafb32f58"
+  },
+  {
+    "record": {
+      "version": 4,
+      "kind": "attempt",
+      "id": "/scope:\"$job\"#1/attempt:1",
+      "at": "2026-10-29T01:54:34.367270958Z",
+      "attempt": 1,
+      "deadline": "0001-01-01T00:00:00Z",
+      "total_deadline": "0001-01-01T00:00:00Z",
+      "wake_at": "0001-01-01T00:00:00Z"
+    },
+    "identity": "058aa14bc75e229158e2f540421f9f5c9e4c668ed9b7cc3a8828138ae04ca500"
+  },
+  {
+    "record": {
+      "version": 4,
+      "kind": "scope",
+      "id": "/scope:\"$job\"#1/attempt:1/scope:\"operation\"#1",
+      "at": "2026-10-29T01:54:34.367270958Z",
+      "descriptor": {
+        "total_timeout": 3600000000000,
+        "attempt_timeout": 1800000000000,
+        "retry": {
+          "InitialInterval": 0,
+          "BackoffCoefficient": 1,
+          "MaximumInterval": 0,
+          "MaximumAttempts": 1,
+          "NonRetryableErrorTypes": null
+        }
+      },
+      "deadline": "0001-01-01T00:00:00Z",
+      "total_deadline": "2026-10-29T02:54:34.367270958Z",
+      "wake_at": "0001-01-01T00:00:00Z"
+    },
+    "identity": "3118a5673651dea7370b6244e7a1d3b4105cdd4feaef4adb7f9f14b1db2a35a3"
+  },
+  {
+    "record": {
+      "version": 4,
+      "kind": "attempt",
+      "id": "/scope:\"$job\"#1/attempt:1/scope:\"operation\"#1/attempt:1",
+      "at": "2026-10-29T01:54:34.367270958Z",
+      "attempt": 1,
+      "deadline": "2026-10-29T02:24:34.367270958Z",
+      "total_deadline": "2026-10-29T02:54:34.367270958Z",
+      "wake_at": "0001-01-01T00:00:00Z"
+    },
+    "identity": "50ce420ae8c1a5c76600c56386f70e0268f812274245179caa5e41c867b7b9e4"
+  },
+  {
+    "record": {
+      "version": 4,
+      "kind": "task",
+      "id": "/scope:\"$job\"#1/attempt:1/scope:\"operation\"#1/attempt:1/task:\"work\"#1",
+      "at": "2026-10-29T01:54:34.3674275Z",
+      "descriptor": {
+        "call": {
+          "site": "work",
+          "task_type": "echo",
+          "contract_version": 1,
+          "command": {
+            "operation": "echo"
+          },
+          "policy": {
+            "Retry": {
+              "InitialInterval": 0,
+              "BackoffCoefficient": 0,
+              "MaximumInterval": 0,
+              "MaximumAttempts": 0,
+              "NonRetryableErrorTypes": null
+            },
+            "InvocationTimeout": 60000000000,
+            "TotalTimeout": null
+          }
+        },
+        "policy": {
+          "total_timeout": 0,
+          "attempt_timeout": 60000000000,
+          "retry": {
+            "InitialInterval": 0,
+            "BackoffCoefficient": 1,
+            "MaximumInterval": 0,
+            "MaximumAttempts": 1,
+            "NonRetryableErrorTypes": null
+          }
+        }
+      },
+      "deadline": "0001-01-01T00:00:00Z",
+      "total_deadline": "0001-01-01T00:00:00Z",
+      "wake_at": "0001-01-01T00:00:00Z"
+    },
+    "identity": "a3d2fb1b60295598b25846a926fb6c644f206a1bce182ae8f3600da013badfa6"
+  },
+  {
+    "record": {
+      "version": 4,
+      "kind": "attempt",
+      "id": "/scope:\"$job\"#1/attempt:1/scope:\"operation\"#1/attempt:1/task:\"work\"#1/attempt:1",
+      "at": "2026-10-29T01:54:34.367450375Z",
+      "attempt": 1,
+      "deadline": "2026-10-29T01:55:34.367450208Z",
+      "total_deadline": "2026-10-29T02:24:34.367270958Z",
+      "wake_at": "0001-01-01T00:00:00Z"
+    },
+    "identity": "87f04ed42952c9dcb464f411a9b010d15cd3cd6d361d5858cc38dad08979e3bc"
+  },
+  {
+    "record": {
+      "version": 4,
+      "kind": "result",
+      "id": "/scope:\"$job\"#1/attempt:1/scope:\"operation\"#1/attempt:1/task:\"work\"#1/attempt:1",
+      "activation": "3LLggfWEKaZU0ZnfsoTKbwZpO9Q",
+      "at": "2026-10-29T01:54:34.3674715Z",
+      "deadline": "0001-01-01T00:00:00Z",
+      "total_deadline": "0001-01-01T00:00:00Z",
+      "input": {
+        "data": "job"
+      },
+      "output": {
+        "data": "job"
+      },
+      "wake_at": "0001-01-01T00:00:00Z"
+    },
+    "identity": "0830e50768840195b6c31d51e5b7de17ed3b537af0bb3d95808a85501efee2fc"
+  },
+  {
+    "record": {
+      "version": 4,
+      "kind": "result",
+      "id": "/scope:\"$job\"#1/attempt:1",
+      "activation": "3LLggfWEKaZU0ZnfsoTKbwZpO9Q",
+      "at": "2026-10-29T01:54:34.367572041Z",
+      "deadline": "0001-01-01T00:00:00Z",
+      "total_deadline": "0001-01-01T00:00:00Z",
+      "output": {
+        "data": "job"
+      },
+      "wake_at": "0001-01-01T00:00:00Z"
+    },
+    "identity": "23e34913896286a9c6c8f6aecaf3616054632aaa3a12a328709989edcbfc7126"
+  }
+]

@@ -1,0 +1,143 @@
+edition = "2024";
+
+package jobdb.client.history.identity;
+
+option go_package = "github.com/colony-2/jobdb-client/pkg/jobdb/historycodec/internal/identitypb";
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+message ExecutionValue {
+  oneof value {
+    bool null_value = 1;
+    bool bool_value = 2;
+    string number_value = 3;
+    string string_value = 4;
+    ExecutionObject object_value = 5;
+    ExecutionArray array_value = 6;
+  }
+}
+
+message ExecutionObject { map<string, ExecutionValue> fields = 1; }
+
+message ExecutionArray { repeated ExecutionValue items = 1; }
+
+message ExecutionArtifact {
+  string name = 1;
+  string job_id = 2;
+  int64 ordinal = 3;
+  string stored_name = 4;
+  int64 size_bytes = 5;
+}
+
+message ExecutionSnapshot {
+  bytes data = 1;
+  repeated ExecutionArtifact artifacts = 2;
+}
+
+message ExecutionVersions {
+  uint32 execution_pattern_version = 1;
+  string jobdb_version = 2;
+  map<string,string> consumer_versions = 3;
+}
+
+message ExecutionRecord {
+  uint32 version = 1;
+  string kind = 2;
+  string id = 3;
+  string activation = 4;
+  ExecutionVersions versions = 5;
+  google.protobuf.Timestamp at = 6;
+  ExecutionValue descriptor = 7;
+  int32 attempt = 8;
+  google.protobuf.Timestamp deadline = 9;
+  google.protobuf.Timestamp total_deadline = 10;
+  ExecutionSnapshot input = 11;
+  ExecutionSnapshot output = 12;
+  TaskOutcome error = 13;
+  string rule = 14;
+  string disposition = 15;
+  bool retryable = 16;
+  bool retry = 17;
+  google.protobuf.Timestamp wake_at = 18;
+  string source_tenant = 19;
+  string source_job = 20;
+  bytes application_payload = 21;
+  ExecutionValue dependencies = 22;
+  repeated JobPrerequisite prerequisites = 23;
+  google.protobuf.Timestamp alternate_at = 24;
+  string execution_task_type = 25;
+  repeated ExecutionRecord retained = 26;
+  ExecutionValue lifecycle_payload = 27;
+}
+
+message TaskOutcome {
+  oneof result {
+    ApplicationOutputBytes app_output = 1;
+    AppErrorPayload app_error = 2;
+    SystemErrorPayload system_error = 3;
+    TimeoutPayload timeout = 4;
+  }
+}
+
+message ApplicationOutputBytes {
+  bytes data = 1;
+}
+
+message MetadataValue {
+  oneof kind {
+    bool bool_value = 1;
+    int64 int_value = 2;
+    double double_value = 3;
+    string string_value = 4;
+    MetadataList list_value = 5;
+    MetadataMap map_value = 6;
+    bool null_value = 7;
+  }
+}
+
+message MetadataList {
+  repeated MetadataValue values = 1;
+}
+
+message MetadataMap {
+  map<string, MetadataValue> fields = 1;
+}
+
+message AppErrorPayload {
+  string message = 1;
+  string level = 2;
+  map<string, MetadataValue> attrs = 3;
+  InputReference input_ref = 4;
+  repeated string stacktrace = 5;
+}
+
+message SystemErrorPayload {
+  string message = 1;
+  string component = 2;
+  string code = 3;
+  bool retryable = 4;
+  InputReference input_ref = 5;
+  repeated string stacktrace = 6;
+}
+
+message TimeoutPayload {
+  string kind = 1;
+  google.protobuf.Duration after = 2;
+  string scope = 3;
+  InputReference input_ref = 4;
+  bool retryable = 5;
+  string component = 6;
+  string code = 7;
+  string message = 8;
+}
+
+message InputReference {
+  int64 ordinal = 1;
+  string hash = 2;
+}
+
+message JobPrerequisite {
+  string job_id = 1;
+  string condition = 2;
+}
