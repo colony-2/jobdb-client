@@ -3,8 +3,8 @@ package historycodec
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
 	storagepb "github.com/colony-2/jobdb-client/pkg/jobdb/historycodec/internal/identitypb"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 	"time"

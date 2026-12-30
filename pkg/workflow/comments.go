@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/colony-2/jobdb-client/pkg/internal/commentinvocation"
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 )
 
 type taskComments struct {

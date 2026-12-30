@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
 	"github.com/colony-2/jobdb-client/pkg/jobdb/internal/runtimeapi"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 	"net/http"
 	"strings"
 )

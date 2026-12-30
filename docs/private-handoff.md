@@ -1,9 +1,15 @@
 # Standalone client candidate and private handoff
 
-Source: JobDB `fe80300f20e5c90d627388bc04d6d203c338d1ef`. The module uses
-Go 1.25.5 and maintains JobDB's portable API. No server import or server
-startup command is part of this checkout. The nested combined `jobdb` command
-is a separate delivery after JobDB has its bridge and `NewServerRootCmd`.
+Client uses JobDB's portable Go API directly from `github.com/colony-2/jobdb/pkg/jobdb`.
+The old Client contract import path is removed. The JobDB dependency in
+`go.mod` is the pre-split baseline, not a cutover candidate. Resolving the
+JobDB module is intentional; the SDK and outbound packages must not compile
+the HTTP server, runtime implementations, CLI or database-driver packages.
+Use `go list -m all` to record selected module versions and `go list -deps`
+on the remote-only consumer to check that boundary. A driver module can be
+selected without any of its packages appearing in the consumer's build graph.
+The combined `jobdb` command is a separate step once a normally resolvable
+JobDB split version supplies `NewServerRootCmd`.
 
 ```go
 runtime, err := remote.New(endpoint, httpClient)
@@ -14,10 +20,10 @@ builder := workflow.NewEngineBuilder().WithRuntime(runtime)
 ```
 
 `cli.RegisterRemoteAdmin` accepts an existing Cobra root and augments its
-`project` group. JobDB owns authority and the embedded server CLI. The
-transport's `openapi/` inputs are frozen copies of the JobDB-owned specs.
-`scripts/generate-http.sh` regenerates outbound models/client bindings and
-project routes; it rewrites only Go import qualifiers in the generated bindings.
+`project` group. JobDB owns authority and the embedded server CLI.
+`scripts/generate-http.sh` reads the runtime OpenAPI specification from the
+exact JobDB Go module pin for both outbound bindings and project routes. No
+local spec copy or import rewriting is needed.
 The private v4 identity descriptor retains field numbers and presence from the
 source projection but has a distinct package and descriptor path. It is not
 an on-disk record codec. The oracle in `pkg/jobdb/historycodec/testdata` was
@@ -30,7 +36,9 @@ Run `scripts/private-handoff.sh FULL_SHA NEW_PRIVATE_ARTIFACT_DIR` **after** the
 managed review produces a commit. Use the pinned CI toolchain and a compiler
 for race tests, and `protoc` 36.2 (set `PROTOC_INCLUDE` for a split install). This creates a named ref only inside a disposable clone, runs
 readonly standalone checks on the detached revision, checks regeneration,
-and tests the fresh remote-only consumer pinned to the generated proxy entry.
+and tests a fresh remote-only consumer pinned to the generated Client proxy
+entry. JobDB still resolves normally. Once the exact Client revision resolves
+normally as well, run `scripts/check-consumer.sh --normal CLIENT_VERSION RECEIPT_DIRECTORY`.
 No remote ref, release tag or publisher is used. Share artifacts privately only
 with JobDB and Root. No client change lands without separate authorization.
 
@@ -46,11 +54,16 @@ module sums alone attest real-handler parity or future tagged provenance.
 
 ## Test transfer
 
-`test-transfer.tsv` lists source test names, conventional source-side invocations,
-and their first candidate destination. The client suites use `scripts/check-standalone.sh`
-(normal, integration tag and race); do not substitute them for tests against
-real JobDB handlers. Files named in JobDB rows are baseline sources for JobDB's
-relocation; the listed `-run` selectors are gates, not claims of a green bridge.
+`test-transfer.tsv` records baseline test names, selectors and destinations.
+The contract tests removed from Client are present at the JobDB baseline under
+`pkg/jobdb` and `pkg/jobdb/clientpayload`. The guarded-completion tests stay in
+JobDB's SQLite suite. Backend-free SDK, replay and scripted outbound tests stay
+in Client, including its outbound configuration decoding checks. Run Client
+suites with `scripts/check-standalone.sh` (normal, integration tag and race).
+The historical “port to bridge suite” entries identify baseline selectors, not
+split results: keep server-only tests in JobDB and move tests that combine the
+two modules to the external paired harness. Standalone tests do not qualify
+the real-handler matrix.
 
 | Owner and selection | Expected outcome |
 |---|---|
@@ -68,10 +81,10 @@ policy replay, and Comments V2 startup/live/paging plus recovery parity against
 unsplit `fe80300f` in **both** directions. Keep three distinct legacy checks:
 
 1. Candidate client → real toy HTTP `v0.0.98` (`47b4a9518ae2037781480f9c6cdf55a658cf8914`): submit and receive a matching lease using metadata-filtered poll. Both unsplit same-version controls (`v0.0.98` and `fe80300f`) pass that sequence.
-2. Old client → candidate bridge: observe HTTP 200 with the current job handle and no `goalId`, and `server response missing required goalId` in the old client. Rejection and transport errors fail this gate. Do not restore the field or require populated-lease or submit-dependent round trip success in this direction.
+2. Old client → candidate server: observe HTTP 200 with the current job handle and no `goalId`, and `server response missing required goalId` in the old client. Rejection and transport errors fail this gate. Do not restore the field or require populated-lease or submit-dependent round trip success in this direction.
 3. `TestRetainedReadBaselineCompatibility` remains a separate `v0.0.94` (`f885723cc03ce9c8b52365390dca9601109d2c7e`) JobDB hook. Preserve typed denials, authorized chapter/artifact reads and streaming; current job detail succeeds, old job detail fails on retired fields, current constructor rejects format 11 without conversion, files stay unchanged, and the baseline reader reopens them.
 
-JobDB independently validates the bundle and owns the paired matrix. Client
-reviews outbound failures and owns client fixes. Each maintainer attests their
+JobDB independently validates the bundle and shares the external paired
+matrix with Client. Client reviews outbound failures and owns client fixes. Each maintainer attests their
 publication hold before Root authorizes any exact release plan. Merge, tagging,
 publication and legacy removal are not part of this handoff.

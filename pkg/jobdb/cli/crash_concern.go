@@ -8,8 +8,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
 	"github.com/colony-2/jobdb-client/pkg/jobdb/runtime/remote"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 	"github.com/spf13/cobra"
 )
 

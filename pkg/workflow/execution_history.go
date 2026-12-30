@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/colony-2/jobdb-client/pkg/internal/executionmeta"
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 	"github.com/segmentio/ksuid"
 )
 
@@ -77,7 +77,7 @@ type executionContext struct {
 	cache            *workerRunner
 }
 
-func jobdbBuildVersion() string { return jobdb.CurrentBuildInfo().Version }
+func jobdbBuildVersion() string { return currentClientBuildInfo().Version }
 
 func (e *executionRun) control(err error) error {
 	if err == nil {

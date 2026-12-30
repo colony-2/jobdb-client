@@ -3,8 +3,8 @@ package remote
 import (
 	"bytes"
 	"context"
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
 	"github.com/colony-2/jobdb-client/pkg/jobdb/internal/secretsutil"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 	"net/http"
 	"net/url"
 	"strings"

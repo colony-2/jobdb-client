@@ -15,12 +15,10 @@ import (
 type object = map[string]any
 
 func main() {
-	if len(os.Args) > 1 {
-		if err := os.Chdir(os.Args[1]); err != nil {
-			panic(err)
-		}
+	if len(os.Args) != 2 {
+		panic("usage: projectspec PATH_TO_PINNED_RUNTIME_OPENAPI")
 	}
-	raw, e := os.ReadFile("openapi/jobdb-runtime.yaml")
+	raw, e := os.ReadFile(os.Args[1])
 	if e != nil {
 		panic(e)
 	}

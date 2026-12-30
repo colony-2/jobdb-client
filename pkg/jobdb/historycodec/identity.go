@@ -5,8 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
 	pb "github.com/colony-2/jobdb-client/pkg/jobdb/historycodec/internal/identitypb"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"time"
 )

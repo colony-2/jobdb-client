@@ -3,7 +3,7 @@ package exactinput
 import (
 	"encoding/json"
 
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 )
 
 func descriptorV1(raw string) (string, bool) {

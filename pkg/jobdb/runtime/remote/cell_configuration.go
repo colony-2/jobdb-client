@@ -2,12 +2,10 @@ package remote
 
 import (
 	"context"
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
-	"github.com/colony-2/jobdb-client/pkg/jobdb/configuration"
+	"github.com/colony-2/jobdb-client/pkg/jobdb/internal/configuration"
 	"github.com/colony-2/jobdb-client/pkg/jobdb/internal/runtimeapi"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 )
-
-var _ jobdb.CellConfigurationAdmin = (*Runtime)(nil)
 
 // GetNamedCellConfiguration reads one local or effective snapshot through the admin API.
 func (r *Runtime) GetNamedCellConfiguration(ctx context.Context, tenant, name string, localOnly bool) (jobdb.ConfigurationSnapshot, error) {

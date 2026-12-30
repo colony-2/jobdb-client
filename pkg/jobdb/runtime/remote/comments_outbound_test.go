@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/colony-2/jobdb-client/pkg/internal/commentinvocation"
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -51,13 +51,13 @@ func TestCommentArtifactUploadLimits(t *testing.T) {
 		require.Equal(t, "/v2/tenants/tenant/jobs/job/comments", request.URL.Path)
 		var body commentPost
 		require.NoError(t, json.NewDecoder(request.Body).Decode(&body))
-		require.Len(t, body.Attachments, jobdb.MaxCommentArtifacts)
-		require.Len(t, body.Attachments[0].Data, jobdb.MaxCommentArtifactBytes)
+		require.Len(t, body.Attachments, maxCommentArtifacts)
+		require.Len(t, body.Attachments[0].Data, maxCommentArtifactBytes)
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{}`))}, nil
 	})})
 	require.NoError(t, err)
-	uploads := make([]jobdb.ArtifactUpload, jobdb.MaxCommentArtifacts)
-	uploads[0] = upload(jobdb.MaxCommentArtifactBytes)
+	uploads := make([]jobdb.ArtifactUpload, maxCommentArtifacts)
+	uploads[0] = upload(maxCommentArtifactBytes)
 	for index := 1; index < len(uploads); index++ {
 		uploads[index] = upload(0)
 	}
@@ -68,7 +68,7 @@ func TestCommentArtifactUploadLimits(t *testing.T) {
 	}
 	_, err = runtime.PostCommentV2(t.Context(), jobdb.PostCommentV2Request{JobKey: key, ArtifactUploads: append(uploads, upload(0))})
 	require.ErrorIs(t, err, jobdb.ErrInvalidComment)
-	_, err = runtime.PostCommentV2(t.Context(), jobdb.PostCommentV2Request{JobKey: key, ArtifactUploads: []jobdb.ArtifactUpload{upload(jobdb.MaxCommentArtifactBytes - 1), upload(2)}})
+	_, err = runtime.PostCommentV2(t.Context(), jobdb.PostCommentV2Request{JobKey: key, ArtifactUploads: []jobdb.ArtifactUpload{upload(maxCommentArtifactBytes - 1), upload(2)}})
 	require.ErrorIs(t, err, jobdb.ErrInvalidComment)
 	require.Equal(t, 1, sent)
 }
@@ -108,8 +108,8 @@ func TestCommentArtifactDownloadBoundsAndIndependentOpens(t *testing.T) {
 		size    int64
 		success bool
 	}{
-		{"exact limit", io.LimitReader(commentZeroes{}, jobdb.MaxCommentArtifactBytes), jobdb.MaxCommentArtifactBytes, jobdb.MaxCommentArtifactBytes, true},
-		{"one over", commentZeroes{}, -1, jobdb.MaxCommentArtifactBytes + 1, false},
+		{"exact limit", io.LimitReader(commentZeroes{}, maxCommentArtifactBytes), maxCommentArtifactBytes, maxCommentArtifactBytes, true},
+		{"one over", commentZeroes{}, -1, maxCommentArtifactBytes + 1, false},
 		{"length mismatch", strings.NewReader("ok"), 3, 2, false},
 		{"read failure", failingCommentReader{errors.New("read")}, -1, 0, false},
 		{"bytes", strings.NewReader("ok"), 2, 2, true},

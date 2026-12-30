@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/colony-2/jobdb-client/pkg/internal/commentinvocation"
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
 	"github.com/colony-2/jobdb-client/pkg/jobdb/internal/runtimeapi"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 	"io"
 	"net/http"
 	"net/url"
@@ -17,6 +17,11 @@ import (
 )
 
 const commentHTTPBodyLimit = 64 << 20
+
+const (
+	maxCommentArtifactBytes = 32 << 20
+	maxCommentArtifacts     = 32
+)
 
 type commentUpload struct {
 	Name string `json:"name"`
@@ -147,12 +152,12 @@ func (r *Runtime) commentRequestAt(ctx context.Context, method string, read jobd
 
 func (r *Runtime) PostCommentV2(ctx context.Context, request jobdb.PostCommentV2Request) (result jobdb.CommentV2, err error) {
 	body := commentPost{Anchor: &request.Anchor, RetryKey: request.RetryKey, Payload: request.Payload, Audience: request.Audience}
-	if len(request.ArtifactUploads) > jobdb.MaxCommentArtifacts {
+	if len(request.ArtifactUploads) > maxCommentArtifacts {
 		return result, jobdb.ErrInvalidComment
 	}
 	var total int64
 	for _, upload := range request.ArtifactUploads {
-		if upload.Open == nil || upload.Size < 0 || upload.Size > jobdb.MaxCommentArtifactBytes-total {
+		if upload.Open == nil || upload.Size < 0 || upload.Size > maxCommentArtifactBytes-total {
 			return result, jobdb.ErrInvalidComment
 		}
 		reader, err := upload.Open()
@@ -215,17 +220,15 @@ func (r *Runtime) OpenCommentArtifactV2(ctx context.Context, request jobdb.OpenC
 		return nil, err
 	}
 	defer response.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(response.Body, jobdb.MaxCommentArtifactBytes+1))
+	data, err := io.ReadAll(io.LimitReader(response.Body, maxCommentArtifactBytes+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(data) > jobdb.MaxCommentArtifactBytes || response.ContentLength >= 0 && response.ContentLength != int64(len(data)) {
+	if len(data) > maxCommentArtifactBytes || response.ContentLength >= 0 && response.ContentLength != int64(len(data)) {
 		return nil, fmt.Errorf("invalid JobDB comment attachment size")
 	}
 	return commentArtifactReader{name: request.Name, data: data}, nil
 }
-
-var _ jobdb.CommentsV2 = (*Runtime)(nil)
 
 func (r *Runtime) ListMixedChaptersV2(ctx context.Context, request jobdb.ListMixedChaptersV2Request) (jobdb.MixedChapterPageV2, error) {
 	query := url.Values{"startOrdinal": {strconv.FormatInt(request.StartOrdinal, 10)}, "limit": {strconv.Itoa(request.Limit)}}

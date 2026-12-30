@@ -1,4 +1,4 @@
-package jobdb
+package workflow
 
 import (
 	"github.com/stretchr/testify/require"

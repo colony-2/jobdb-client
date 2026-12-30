@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 )
 
 type executionTaskDescriptor struct {

@@ -3,8 +3,8 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
 	"github.com/colony-2/jobdb-client/pkg/jobdb/runtime/remote"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 	"github.com/segmentio/ksuid"
 	"github.com/spf13/cobra"
 	"net/http"

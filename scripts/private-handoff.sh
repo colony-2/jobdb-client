@@ -24,8 +24,10 @@ git -C "$scratch/client" bundle create "$receipt/client.bundle" refs/heads/priva
 git -C "$scratch/client" bundle verify "$receipt/client.bundle"
 cd "$scratch/client"
 version=$(go run -mod=readonly ./internal/moduleproxy . "$revision" "$receipt/proxy")
-printf 'source=%s\nclient=%s\ntree=%s\nmodule=%s\nversion=%s\n' \
-  "$source_revision" "$revision" "$(git rev-parse HEAD^{tree})" "$module" "$version" >"$receipt/revisions.txt"
+server_pin=$(go list -mod=readonly -m -f '{{.Version}}' github.com/colony-2/jobdb)
+go mod download -json "github.com/colony-2/jobdb@$server_pin" >"$receipt/server.download.json"
+printf 'source=%s\nclient=%s\ntree=%s\nmodule=%s\nversion=%s\njobdb=%s\n' \
+  "$source_revision" "$revision" "$(git rev-parse HEAD^{tree})" "$module" "$version" "$server_pin" >"$receipt/revisions.txt"
 scripts/check-standalone.sh "$receipt"
 scripts/generate-http.sh
 scripts/generate-history.sh

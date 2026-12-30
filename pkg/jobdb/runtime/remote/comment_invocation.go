@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/colony-2/jobdb-client/pkg/internal/commentinvocation"
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 	"github.com/google/uuid"
 	"net/http"
 	"sync/atomic"

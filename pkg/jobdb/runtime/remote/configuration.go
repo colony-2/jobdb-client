@@ -3,9 +3,9 @@ package remote
 import (
 	"context"
 	"encoding/json"
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
-	"github.com/colony-2/jobdb-client/pkg/jobdb/configuration"
+	"github.com/colony-2/jobdb-client/pkg/jobdb/internal/configuration"
 	"github.com/colony-2/jobdb-client/pkg/jobdb/internal/runtimeapi"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 	"io"
 	"net/http"
 	"strings"

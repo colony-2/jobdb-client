@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
 	wf "github.com/colony-2/jobdb-client/pkg/workflow"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 	"github.com/stretchr/testify/require"
 )
 

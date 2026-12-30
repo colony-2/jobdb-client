@@ -5,8 +5,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
 	"github.com/colony-2/jobdb-client/pkg/jobdb/runtime/remote"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 )
 
 func TestPinnedRemoteConsumer(t *testing.T) {

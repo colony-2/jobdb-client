@@ -1,6 +1,6 @@
 package exactinput
 
-import "github.com/colony-2/jobdb-client/pkg/jobdb"
+import "github.com/colony-2/jobdb/pkg/jobdb"
 
 func Submit(job jobdb.SubmitJob) error {
 	if job.GoalID != "" {

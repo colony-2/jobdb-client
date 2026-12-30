@@ -2,7 +2,7 @@ package remote
 
 import (
 	"fmt"
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 	"slices"
 	"time"
 )

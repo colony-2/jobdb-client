@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/colony-2/jobdb-client/pkg/internal/commentinvocation"
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
 	"github.com/colony-2/jobdb-client/pkg/jobdb/internal/runtimeapi"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 )
 
 // CreateDelegation locally derives an ordinary lease with narrower authority.

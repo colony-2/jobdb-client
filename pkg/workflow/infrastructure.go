@@ -3,7 +3,7 @@ package workflow
 import (
 	"context"
 	"errors"
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 	"io"
 	"sync"
 )

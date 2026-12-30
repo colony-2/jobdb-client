@@ -2,7 +2,7 @@ package remote
 
 import (
 	"context"
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 )
 
 const jobSupersessionCapabilityPath = "/v1/capabilities/job-supersession"

@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
 	"github.com/colony-2/jobdb-client/pkg/workflow"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 )
 
 func ExampleReadCatchHistory() {

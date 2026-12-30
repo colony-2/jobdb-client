@@ -17,8 +17,8 @@ import (
 
 	celljson "encoding/json"
 
-	jobdb "github.com/colony-2/jobdb-client/pkg/jobdb"
-	clientpayload "github.com/colony-2/jobdb-client/pkg/jobdb/clientpayload"
+	jobdb "github.com/colony-2/jobdb/pkg/jobdb"
+	clientpayload "github.com/colony-2/jobdb/pkg/jobdb/clientpayload"
 	"github.com/oapi-codegen/runtime"
 )
 

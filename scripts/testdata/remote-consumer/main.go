@@ -3,9 +3,9 @@ package main
 import (
 	"log"
 
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
 	"github.com/colony-2/jobdb-client/pkg/jobdb/runtime/remote"
 	"github.com/colony-2/jobdb-client/pkg/workflow"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 )
 
 func builderFor(endpoint string) (*workflow.EngineBuilder, error) {

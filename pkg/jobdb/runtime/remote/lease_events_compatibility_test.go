@@ -3,7 +3,7 @@ package remote
 import (
 	"context"
 	"fmt"
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 
 	"github.com/stretchr/testify/require"
 	"net/http"
@@ -65,5 +65,3 @@ func TestLeaseEventsMalformedSuccess(t *testing.T) {
 	_, err = client.ListLeaseEvents(context.Background(), jobdb.ListLeaseEventsRequest{TenantID: "tenant"})
 	require.Error(t, err)
 }
-
-var _ jobdb.WorkflowRuntime = (*Runtime)(nil)

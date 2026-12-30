@@ -1,28 +1,27 @@
-package jobdb
+package workflow
 
 import "runtime/debug"
 
 const modulePath = "github.com/colony-2/jobdb-client"
 
-type ModuleReplacement struct {
+type moduleReplacement struct {
 	Path    string
 	Version string
 }
-type ModuleBuildInfo struct {
+type clientModuleBuildInfo struct {
 	Path        string
 	Version     string
 	Revision    *string
 	Modified    *bool
-	Replacement *ModuleReplacement
+	Replacement *moduleReplacement
 }
 
-// CurrentBuildInfo identifies the linked JobDB module, never the consumer's VCS.
-func CurrentBuildInfo() ModuleBuildInfo {
+func currentClientBuildInfo() clientModuleBuildInfo {
 	info, _ := debug.ReadBuildInfo()
 	return moduleBuildInfo(info)
 }
-func moduleBuildInfo(info *debug.BuildInfo) ModuleBuildInfo {
-	out := ModuleBuildInfo{Path: modulePath, Version: "(devel)"}
+func moduleBuildInfo(info *debug.BuildInfo) clientModuleBuildInfo {
+	out := clientModuleBuildInfo{Path: modulePath, Version: "(devel)"}
 	if info == nil {
 		return out
 	}
@@ -45,7 +44,7 @@ func moduleBuildInfo(info *debug.BuildInfo) ModuleBuildInfo {
 		out.Version = found.Version
 	}
 	if found.Replace != nil {
-		out.Replacement = &ModuleReplacement{Path: found.Replace.Path, Version: found.Replace.Version}
+		out.Replacement = &moduleReplacement{Path: found.Replace.Path, Version: found.Replace.Version}
 		out.Version = "(devel)"
 		if found.Replace.Version != "" {
 			out.Version = found.Replace.Version

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/colony-2/jobdb-client/pkg/jobdb"
+	"github.com/colony-2/jobdb/pkg/jobdb"
 )
 
 func TestReplayDependencyFailureEnvelopeAndChapter(t *testing.T) {
