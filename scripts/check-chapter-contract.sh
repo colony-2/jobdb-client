@@ -48,4 +48,7 @@ for mode in normal integration race; do
   for test in TestCombinedCLIWithLandedHTTPServer TestLandedChapterContractHTTP/tenants TestLandedChapterContractHTTP/projects TestTaskInterludeListenerAndReplay; do
     grep -qE '"Action":"pass".*"Test":"'"$test"'"' "$receipt/fixture.$mode.jsonl"
   done
+  for pair in toy/embedded toy/http sqlite/embedded sqlite/http; do
+    grep -qF '"Test":"TestPairedRuntimeRoundTrip/'"$pair"'"' <(grep -F '"Action":"pass"' "$receipt/fixture.$mode.jsonl")
+  done
 done

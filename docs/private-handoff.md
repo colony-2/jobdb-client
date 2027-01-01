@@ -53,6 +53,11 @@ normally as well, run `scripts/check-consumer.sh --normal CLIENT_VERSION RECEIPT
 No remote ref, release tag or publisher is used. Share artifacts privately only
 with JobDB and Root. No client change lands without separate authorization.
 
+`go mod download -json all` can add checksums to `go.sum` even when run only to
+collect evidence. For a full download receipt, copy `go.mod` and `go.sum` to a
+temporary directory and run the command there with `GOWORK=off` so the reviewed
+checkout stays unchanged.
+
 JobDB: clone `client.bundle` at `private-handoff`, compare full commit/tree to
 `revisions.txt` and confirm clean status. Run
 `GOWORK=off go run -mod=readonly ./internal/moduleproxy . FULL_SHA REGENERATED_PROXY`
@@ -88,8 +93,11 @@ the real-handler matrix.
 
 JobDB builds pinned peers in separate modules/processes. Run full coverage on
 the candidate pair and configuration (named/scoped), compact/full and recorded
-policy replay, and Comments V2 startup/live/paging plus recovery parity against
-unsplit `fe80300f` in **both** directions. Keep three distinct legacy checks:
+policy replay parity against unsplit `fe80300f` in **both** directions. The old
+Comments V2 write route is intentionally retired; historical tests that require
+that route are not supported-wire parity gates. Do not restore it or count it as
+a pass. Test retained reads and invocation behavior with the landed interlude
+append path. Keep three distinct legacy checks:
 
 1. Candidate client → real toy HTTP `v0.0.98` (`47b4a9518ae2037781480f9c6cdf55a658cf8914`): submit and receive a matching lease using metadata-filtered poll. Both unsplit same-version controls (`v0.0.98` and `fe80300f`) pass that sequence.
 2. Old client → candidate server: observe HTTP 200 with the current job handle and no `goalId`, and `server response missing required goalId` in the old client. Rejection and transport errors fail this gate. Do not restore the field or require populated-lease or submit-dependent round trip success in this direction.
