@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/colony-2/jobdb-client/pkg/internal/commentinvocation"
 	"github.com/colony-2/jobdb-client/pkg/jobdb/internal/runtimeapi"
 	"github.com/colony-2/jobdb/pkg/jobdb"
 	"io"
@@ -13,7 +12,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 )
 
 const commentHTTPBodyLimit = 64 << 20
@@ -78,14 +76,10 @@ func (r *Runtime) commentPath(read jobdb.InterludeRead) string {
 }
 
 func (r *Runtime) commentRequest(ctx context.Context, method string, read jobdb.InterludeRead, suffix string, body, result any) (*http.Response, error) {
-	var sentAt time.Time
-	if method == http.MethodPatch && suffix == "/invocation" {
-		sentAt = time.Now()
-	}
-	return r.commentRequestAt(ctx, method, read, r.commentPath(read)+suffix, body, result, sentAt)
+	return r.commentRequestAt(ctx, method, read, r.commentPath(read)+suffix, body, result)
 }
 
-func (r *Runtime) commentRequestAt(ctx context.Context, method string, read jobdb.InterludeRead, path string, body, result any, sentAt time.Time) (*http.Response, error) {
+func (r *Runtime) commentRequestAt(ctx context.Context, method string, read jobdb.InterludeRead, path string, body, result any) (*http.Response, error) {
 	if read.JobKey.Validate() != nil {
 		return nil, jobdb.ErrInvalidInterlude
 	}
@@ -109,12 +103,6 @@ func (r *Runtime) commentRequestAt(ctx context.Context, method string, read jobd
 	}
 	if read.Task != nil {
 		request.Header.Set("X-JobDB-Lease-Token", read.Task.LeaseToken)
-		if id := commentinvocation.ID(ctx); id != "" && !isDelegationToken(read.Task.LeaseToken) {
-			request.Header.Set(commentInvocationHeader, id)
-		}
-		if !sentAt.IsZero() {
-			request.Header.Set(commentInvocationSentAtHeader, strconv.FormatInt(sentAt.UnixNano(), 10))
-		}
 	}
 	return r.interludeResponse(request, result)
 }
@@ -280,7 +268,7 @@ func (r *Runtime) ListMixedChaptersV2(ctx context.Context, request jobdb.ListMix
 	var wire mixedCommentPage
 	read := jobdb.InterludeRead{JobKey: request.JobKey}
 	path := strings.TrimSuffix(r.commentPath(read), "/comments") + "/chapters?" + query.Encode()
-	if _, err := r.commentRequestAt(ctx, http.MethodGet, read, path, nil, &wire, time.Time{}); err != nil {
+	if _, err := r.commentRequestAt(ctx, http.MethodGet, read, path, nil, &wire); err != nil {
 		return jobdb.MixedChapterPageV2{}, err
 	}
 	result := jobdb.MixedChapterPageV2{Snapshot: wire.Snapshot, Next: wire.Next, Items: make([]jobdb.MixedChapterV2, 0, len(wire.Items))}

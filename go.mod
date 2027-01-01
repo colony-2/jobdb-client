@@ -3,7 +3,7 @@ module github.com/colony-2/jobdb-client
 go 1.25.5
 
 require (
-	github.com/colony-2/jobdb v0.0.99-0.20261231234154-8d21e82c1b56
+	github.com/colony-2/jobdb v0.0.99-0.20270101222228-a02bd38074ab
 	github.com/google/uuid v1.6.0
 	github.com/oapi-codegen/runtime v1.1.2
 	github.com/segmentio/ksuid v1.0.4

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -22,12 +23,22 @@ import (
 	server "github.com/colony-2/jobdb/pkg/jobdb/runtime/remote"
 	"github.com/colony-2/jobdb/pkg/jobdb/runtime/toy"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/macaroon.v2"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (send roundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) {
 	return send(request)
+}
+
+func checkInterludeRequest(request *http.Request) error {
+	if strings.HasSuffix(request.URL.Path, "/comments/invocation") ||
+		len(request.Header.Values("X-JobDB-Comment-Invocation")) > 0 ||
+		len(request.Header.Values("X-JobDB-Comment-Invocation-Sent-At-Ns")) > 0 {
+		return fmt.Errorf("retired comment invocation protocol on %s %s", request.Method, request.URL.Path)
+	}
+	return nil
 }
 
 func TestCombinedCLIWithLandedHTTPServer(t *testing.T) {
@@ -91,6 +102,7 @@ func TestLandedChapterContractHTTP(t *testing.T) {
 			appendPath := "/v1/" + scope + "/test/jobs/" + key.JobId + "/add_chapter"
 			var loseReply atomic.Bool
 			var allowWrite atomic.Bool
+			var retiredCalls atomic.Int32
 			httpServer := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 				ctx := jobdb.WithInterludeWriteAuthorizer(request.Context(), func(_ context.Context, requested jobdb.JobKey) (string, error) {
 					if allowWrite.Load() && requested == key {
@@ -117,6 +129,10 @@ func TestLandedChapterContractHTTP(t *testing.T) {
 			}
 			baseTransport := httpServer.Client().Transport
 			httpClient := &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+				if err := checkInterludeRequest(request); err != nil {
+					retiredCalls.Add(1)
+					return nil, err
+				}
 				observed := exchange{route: request.Method + " " + request.URL.EscapedPath(), token: request.Header.Get("X-JobDB-Lease-Token")}
 				if request.Method == http.MethodPost && strings.Contains(request.URL.Path, "/leases/") && strings.HasSuffix(request.URL.Path, "/add_chapter") {
 					body, err := io.ReadAll(request.Body)
@@ -207,7 +223,7 @@ func TestLandedChapterContractHTTP(t *testing.T) {
 			require.NoError(t, err)
 			require.Len(t, mixed.Items, 2)
 			require.Equal(t, receipt.ID, mixed.Items[1].Interlude.ID)
-			assertTaskProjection(t, runtime, lease, token, receipt, interlude)
+			legacyOrdinal := assertInterludeReaders(t, runtime, lease, token, receipt, interlude)
 			leaseRoute := http.MethodPost + " " + strings.TrimSuffix(appendPath, "/add_chapter") + "/leases/" + lease.LeaseID() + "/add_chapter"
 			checkNumbered := func(kind jobdb.ChapterKind, token string, accepted bool) {
 				t.Helper()
@@ -260,6 +276,21 @@ func TestLandedChapterContractHTTP(t *testing.T) {
 			chapter, err := runtime.GetChapter(ctx, jobdb.ChapterRef{JobKey: key, Ordinal: 1})
 			require.NoError(t, err)
 			require.EqualValues(t, 1, chapter.Ordinal)
+			chapter, err = runtime.GetChapter(ctx, jobdb.ChapterRef{JobKey: key, Ordinal: 1, LeaseID: lease.LeaseID(), LeaseToken: legacyOrdinal})
+			require.NoError(t, err)
+			require.EqualValues(t, 1, chapter.Ordinal)
+			t.Run("legacy delegation deadline", func(t *testing.T) {
+				assertLegacyDelegationDeadline(t, runtime, lease)
+			})
+			require.NoError(t, lease.Reschedule(ctx, jobdb.RescheduleExecutionRequest{NextRoute: lease.Route()}))
+			newLease, err := runtime.GetJobLease(ctx, jobdb.GetJobLeaseRequest{JobKey: key, WorkerID: "replacement-worker", Routes: []jobdb.Route{{JobType: "fixture"}}, LeaseDuration: time.Minute})
+			require.NoError(t, err)
+			require.NotNil(t, newLease)
+			require.NotEqual(t, lease.LeaseID(), newLease.LeaseID())
+			_, err = runtime.ListInterludes(ctx, jobdb.ListInterludesRequest{InterludeRead: leasedInterludeRead(lease, token)})
+			require.ErrorIs(t, err, jobdb.ErrExecutionLeaseLost)
+			_, err = runtime.ListInterludes(ctx, jobdb.ListInterludesRequest{InterludeRead: leasedInterludeRead(newLease, leaseToken(newLease))})
+			require.NoError(t, err)
 			fresh := *interlude.Interlude
 			fresh.RetryKey = "fresh"
 			_, err = runtime.AppendChapter(ctx, jobdb.AppendChapterRequest{Kind: jobdb.ChapterInterlude, Interlude: &fresh})
@@ -282,40 +313,153 @@ func TestLandedChapterContractHTTP(t *testing.T) {
 			require.NoError(t, err)
 			require.Len(t, cloned.Items, 2)
 			require.Nil(t, cloned.Items[1].Interlude)
+			require.Zero(t, retiredCalls.Load())
 		})
 	}
 }
 
-func assertTaskProjection(t *testing.T, runtime *client.Runtime, lease jobdb.ExecutionLease, token string, receipt jobdb.Interlude, template jobdb.AppendChapterRequest) {
+func leaseToken(lease jobdb.ExecutionLease) string {
+	return lease.(interface{ LeaseToken() string }).LeaseToken()
+}
+
+func leasedInterludeRead(lease jobdb.ExecutionLease, token string) jobdb.InterludeRead {
+	key := lease.Job().JobKey
+	return jobdb.InterludeRead{JobKey: key, Task: &jobdb.InterludeTaskAccess{JobKey: key, LeaseID: lease.LeaseID(), LeaseToken: token}}
+}
+
+func legacyInterludeGrant(t *testing.T, ownerToken string, permissions jobdb.DelegationPermissions, notAfter *time.Time) string {
 	t.Helper()
-	access := jobdb.InterludeTaskAccess{JobKey: lease.Job().JobKey, LeaseID: lease.LeaseID(), WorkerID: "worker", LeaseToken: token}
-	bound, closeInvocation, err := runtime.OpenInterludeInvocation(t.Context(), access, func() string { return token })
+	parts := strings.Split(ownerToken, ".")
+	require.Len(t, parts, 3)
+	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
 	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, closeInvocation()) })
-	snapshot, err := runtime.InterludeStartup(bound, access)
+	var owner struct{ Grant string }
+	require.NoError(t, json.Unmarshal(raw, &owner))
+	const grantPrefix = "jdb-m2."
+	require.True(t, strings.HasPrefix(owner.Grant, grantPrefix), "expected a fixture delegation root")
+	raw, err = base64.RawURLEncoding.DecodeString(strings.TrimPrefix(owner.Grant, grantPrefix))
 	require.NoError(t, err)
-	page, err := runtime.ListStartupInterludes(bound, access, snapshot, 0, 1)
+	var grant macaroon.Macaroon
+	require.NoError(t, grant.UnmarshalBinary(raw))
+	permissions.ReadComments = true
+	step, err := json.Marshal(struct {
+		Kind              string                      `json:"kind"`
+		Version           int                         `json:"version"`
+		ID                string                      `json:"id"`
+		Permissions       jobdb.DelegationPermissions `json:"permissions"`
+		NotAfter          *time.Time                  `json:"notAfter,omitempty"`
+		CommentInvocation string                      `json:"commentInvocation"`
+	}{
+		Kind: "restrict", Version: 1, ID: "legacy-fixture", Permissions: permissions,
+		NotAfter: notAfter, CommentInvocation: "f9328c5c-6c98-4c34-b6e3-2896d9c529cc",
+	})
+	require.NoError(t, err)
+	require.NoError(t, grant.AddFirstPartyCaveat(step))
+	raw, err = grant.MarshalBinary()
+	require.NoError(t, err)
+	return grantPrefix + base64.RawURLEncoding.EncodeToString(raw)
+}
+
+type fixtureDelegatedLease struct {
+	jobdb.ExecutionLease
+	token string
+}
+
+func (lease fixtureDelegatedLease) LeaseToken() string { return lease.token }
+
+func assertLegacyDelegationDeadline(t *testing.T, runtime *client.Runtime, owner jobdb.ExecutionLease) {
+	t.Helper()
+	ctx := t.Context()
+	deadline := time.Now().UTC().Add(30 * time.Second)
+	ordinal := jobdb.DelegationPermissions{Read: &jobdb.DelegationChapters{Ordinals: []int64{1}}}
+	legacyToken := legacyInterludeGrant(t, leaseToken(owner), ordinal, &deadline)
+	capability, err := client.ExportLease(fixtureDelegatedLease{ExecutionLease: owner, token: legacyToken})
+	require.NoError(t, err)
+	parent, err := runtime.ImportLease(ctx, capability)
+	require.NoError(t, err)
+
+	request := jobdb.CreateDelegationRequest{Permissions: ordinal}
+	request.Permissions.ReadComments = true
+	child, err := runtime.CreateDelegation(ctx, parent, request)
+	require.NoError(t, err)
+	info := child.(interface{ Delegation() *jobdb.DelegationInfo }).Delegation()
+	require.Equal(t, ordinal, info.Permissions)
+	require.Equal(t, &deadline, info.NotAfter)
+	capability, err = client.ExportLease(child)
+	require.NoError(t, err)
+	imported, err := runtime.ImportLease(ctx, capability)
+	require.NoError(t, err)
+	confirmed := imported.(interface{ Delegation() *jobdb.DelegationInfo }).Delegation()
+	require.Equal(t, info, confirmed)
+	read := leasedInterludeRead(imported, leaseToken(imported))
+	chapter, err := runtime.GetChapter(ctx, jobdb.ChapterRef{JobKey: read.JobKey, LeaseID: read.Task.LeaseID, LeaseToken: read.Task.LeaseToken, Ordinal: 1})
+	require.NoError(t, err)
+	require.EqualValues(t, 1, chapter.Ordinal)
+	_, err = runtime.ListInterludes(ctx, jobdb.ListInterludesRequest{InterludeRead: read})
+	require.ErrorIs(t, err, jobdb.ErrLeasePermissionDenied)
+
+	later := deadline.Add(time.Second)
+	_, err = runtime.CreateDelegation(ctx, parent, jobdb.CreateDelegationRequest{Permissions: ordinal, NotAfter: &later})
+	require.ErrorIs(t, err, jobdb.ErrLeasePermissionDenied)
+	_, err = runtime.CreateDelegation(ctx, parent, jobdb.CreateDelegationRequest{Permissions: jobdb.DelegationPermissions{Read: &jobdb.DelegationChapters{Any: true}}})
+	require.ErrorIs(t, err, jobdb.ErrLeasePermissionDenied)
+}
+
+func assertInterludeReaders(t *testing.T, runtime *client.Runtime, lease jobdb.ExecutionLease, token string, receipt jobdb.Interlude, template jobdb.AppendChapterRequest) string {
+	t.Helper()
+	ctx := t.Context()
+	read := leasedInterludeRead(lease, token)
+	snapshot, err := runtime.InterludeStartup(ctx, *read.Task)
+	require.NoError(t, err)
+	next := *template.Interlude
+	next.RetryKey, next.Audience = "human", jobdb.InterludeHumanOnly
+	human, err := runtime.AppendChapter(ctx, jobdb.AppendChapterRequest{Kind: jobdb.ChapterInterlude, Interlude: &next})
+	require.NoError(t, err)
+	page, err := runtime.ListStartupInterludes(ctx, *read.Task, snapshot, 0, 10)
 	require.NoError(t, err)
 	require.Equal(t, []jobdb.Interlude{receipt}, page.Comments)
-	appendAudience := func(key string, audience jobdb.InterludeAudience) jobdb.Interlude {
+	any := jobdb.DelegationPermissions{Read: &jobdb.DelegationChapters{Any: true}}
+	ordinal := jobdb.DelegationPermissions{Read: &jobdb.DelegationChapters{Ordinals: []int64{1}}}
+	grant := func(permissions jobdb.DelegationPermissions) string {
 		t.Helper()
-		next := *template.Interlude
-		next.RetryKey, next.Audience = key, audience
-		result, err := runtime.AppendChapter(t.Context(), jobdb.AppendChapterRequest{Kind: jobdb.ChapterInterlude, Interlude: &next})
+		permissions.ReadComments = true
+		delegate, err := runtime.CreateDelegation(ctx, lease, jobdb.CreateDelegationRequest{Permissions: permissions})
 		require.NoError(t, err)
-		return *result.Interlude
+		permissions.ReadComments = false
+		require.Equal(t, permissions, delegate.(interface{ Delegation() *jobdb.DelegationInfo }).Delegation().Permissions)
+		return leaseToken(delegate)
 	}
-	human := appendAudience("human", jobdb.InterludeHumanOnly)
-	live := appendAudience("live", jobdb.InterludeInformTask)
-	read := jobdb.InterludeRead{JobKey: access.JobKey, Task: &access}
-	page, err = runtime.ListInterludes(bound, jobdb.ListInterludesRequest{InterludeRead: read, After: snapshot.Through, Limit: 1})
-	require.NoError(t, err)
-	require.Equal(t, []jobdb.Interlude{live}, page.Comments)
-	_, err = runtime.GetInterlude(bound, jobdb.GetInterludeRequest{InterludeRead: read, ID: human.ID})
-	require.ErrorIs(t, err, jobdb.ErrInterludeNotFound)
-	require.NoError(t, closeInvocation())
-	_, err = runtime.InterludeStartup(bound, access)
-	require.ErrorIs(t, err, jobdb.ErrLeasePermissionDenied)
+	for _, credential := range []jobdb.InterludeRead{{JobKey: read.JobKey}, read, leasedInterludeRead(lease, grant(any)), leasedInterludeRead(lease, legacyInterludeGrant(t, token, any, nil))} {
+		page, err := runtime.ListInterludes(ctx, jobdb.ListInterludesRequest{InterludeRead: credential})
+		require.NoError(t, err)
+		require.Equal(t, []jobdb.Interlude{receipt, *human.Interlude}, page.Comments)
+		for _, entry := range page.Comments {
+			get := jobdb.GetInterludeRequest{InterludeRead: credential, ID: entry.ID}
+			item, err := runtime.GetInterlude(ctx, get)
+			require.NoError(t, err)
+			require.Equal(t, entry, item)
+			artifact, err := runtime.OpenInterludeArtifact(ctx, jobdb.OpenInterludeArtifactRequest{GetInterludeRequest: get, Name: "note.txt"})
+			require.NoError(t, err)
+			file, err := artifact.Open()
+			require.NoError(t, err)
+			data, err := io.ReadAll(file)
+			require.NoError(t, file.Close())
+			require.NoError(t, err)
+			require.Equal(t, "note", string(data))
+		}
+	}
+	legacyOrdinal := legacyInterludeGrant(t, token, ordinal, nil)
+	for _, denied := range []string{grant(ordinal), grant(jobdb.DelegationPermissions{Read: &jobdb.DelegationChapters{Ranges: []jobdb.DelegationOrdinalRange{{Start: 0, End: 2}}}}), grant(jobdb.DelegationPermissions{}), legacyOrdinal, legacyInterludeGrant(t, token, jobdb.DelegationPermissions{}, nil)} {
+		credential := leasedInterludeRead(lease, denied)
+		_, err := runtime.ListInterludes(ctx, jobdb.ListInterludesRequest{InterludeRead: credential})
+		require.ErrorIs(t, err, jobdb.ErrLeasePermissionDenied)
+		get := jobdb.GetInterludeRequest{InterludeRead: credential, ID: receipt.ID}
+		_, err = runtime.GetInterlude(ctx, get)
+		require.ErrorIs(t, err, jobdb.ErrLeasePermissionDenied)
+		_, err = runtime.OpenInterludeArtifact(ctx, jobdb.OpenInterludeArtifactRequest{GetInterludeRequest: get, Name: "note.txt"})
+		require.ErrorIs(t, err, jobdb.ErrLeasePermissionDenied)
+	}
+	return legacyOrdinal
 }
 
 type interludeWorker struct {
@@ -328,110 +472,231 @@ func (worker interludeWorker) Run(ctx workflow.TaskContext, data workflow.TaskDa
 }
 
 func TestTaskInterludeListenerAndReplay(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	for _, scope := range []string{"tenants", "projects"} {
+		t.Run(scope, func(t *testing.T) { testTaskInterludeListenerAndReplay(t, scope) })
+	}
+}
+
+func testTaskInterludeListenerAndReplay(t *testing.T, scope string) {
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	backend := toy.New(toy.WithProjects(celltest.UnrestrictedProjects{}))
 	key := newJob(t, backend, "workflow")
 	handler := celltest.Handler(server.NewServer(backend))
-	const startupCount = 101
-	var readCalls, registrations, revocations atomic.Int32
-	var initialToken atomic.Value
-	var rotatedRead, rotatedRevoke atomic.Bool
+	const hiddenCount = 101
+	var readCalls, retiredCalls atomic.Int32
+	var initialAccess, renewedAccess atomic.Pointer[jobdb.InterludeTaskAccess]
 	seenRenewedRead := make(chan struct{})
+	seenLiveFrontier := make(chan struct{})
+	var reachedLiveFrontier atomic.Bool
 	var startupMu sync.Mutex
 	var startupCursors []string
-	httpServer := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if strings.Contains(request.URL.Path, "/comments") {
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	var appendAcrossStartup func(context.Context) error
+	base := httpServer.Client().Transport
+	httpClient := &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		if err := checkInterludeRequest(request); err != nil {
+			retiredCalls.Add(1)
+			return nil, err
+		}
+		path := request.URL.Path
+		if strings.Contains(path, "/comments") {
 			readCalls.Add(1)
-			token := request.Header.Get("X-JobDB-Lease-Token")
-			initial, _ := initialToken.Load().(string)
-			renewed := initial != "" && token != "" && token != initial
+			parts := strings.Split(path, "/")
+			if len(parts) < 9 || parts[2] != scope || parts[6] != "leases" {
+				return nil, fmt.Errorf("expected lease-scoped %s read, got %s", scope, path)
+			}
+			access := &jobdb.InterludeTaskAccess{JobKey: key, LeaseID: parts[7], LeaseToken: request.Header.Get("X-JobDB-Lease-Token")}
 			switch {
-			case strings.HasSuffix(request.URL.Path, "/invocation"):
-				switch request.Method {
-				case http.MethodPost:
-					initialToken.Store(token)
-					registrations.Add(1)
-				case http.MethodDelete:
-					rotatedRevoke.Store(renewed)
-					revocations.Add(1)
-				}
-			case strings.HasSuffix(request.URL.Path, "/startup/comments"):
+			case strings.HasSuffix(path, "/comments/startup"):
+				initialAccess.Store(access)
+			case strings.HasSuffix(path, "/startup/comments"):
+				after := request.URL.Query().Get("after")
 				startupMu.Lock()
-				startupCursors = append(startupCursors, request.URL.Query().Get("after"))
+				startupCursors = append(startupCursors, after)
 				startupMu.Unlock()
-			case strings.HasSuffix(request.URL.Path, "/comments") && renewed:
-				if rotatedRead.CompareAndSwap(false, true) {
-					close(seenRenewedRead)
+				if after == "0" {
+					if err := appendAcrossStartup(request.Context()); err != nil {
+						return nil, err
+					}
+				}
+			case strings.HasSuffix(path, "/comments"):
+				if initial := initialAccess.Load(); initial != nil && access.LeaseToken != "" && access.LeaseToken != initial.LeaseToken {
+					if renewedAccess.Swap(access) == nil {
+						close(seenRenewedRead)
+					}
+				}
+				if request.URL.Query().Get("after") == fmt.Sprint(2*hiddenCount+3) && reachedLiveFrontier.CompareAndSwap(false, true) {
+					close(seenLiveFrontier)
 				}
 			}
 		}
-		handler.ServeHTTP(writer, request)
-	}))
-	defer httpServer.Close()
-	runtime, err := client.New(httpServer.URL, httpServer.Client())
+		return base.RoundTrip(request)
+	})}
+	construct := client.New
+	if scope == "projects" {
+		construct = client.NewProjectRuntime
+	}
+	runtime, err := construct(httpServer.URL, httpClient)
 	require.NoError(t, err)
 	appendNote := func(ctx context.Context, anchor int64, id string, audience jobdb.InterludeAudience) error {
 		_, err := runtime.AppendChapter(ctx, jobdb.AppendChapterRequest{Kind: jobdb.ChapterInterlude, Interlude: &jobdb.AppendInterludeRequest{
 			JobKey: key, Anchor: &anchor, RetryKey: id, Payload: []byte(id), Audience: audience,
+			ArtifactUploads: []jobdb.ArtifactUpload{{Name: id + ".txt", Size: int64(len(id)), Open: func() (io.ReadCloser, error) {
+				return io.NopCloser(strings.NewReader(id)), nil
+			}}},
 		}})
 		return err
 	}
-	for index := 1; index <= startupCount; index++ {
-		require.NoError(t, appendNote(ctx, 0, fmt.Sprintf("startup-%d", index), jobdb.InterludeInformTask))
+	for index := 0; index < hiddenCount-1; index++ {
+		require.NoError(t, appendNote(ctx, 0, fmt.Sprintf("hidden-startup-%d", index), jobdb.InterludeHumanOnly))
+	}
+	require.NoError(t, appendNote(ctx, 0, "startup", jobdb.InterludeInformTask))
+	require.NoError(t, appendNote(ctx, 0, "hidden-startup-tail", jobdb.InterludeHumanOnly))
+	currentTail := func(ctx context.Context) (int64, error) {
+		chapters, err := runtime.ListChapters(ctx, jobdb.ListChaptersRequest{JobKey: key})
+		if err != nil {
+			return 0, err
+		}
+		return chapters[len(chapters)-1].Ordinal, nil
+	}
+	appendAcrossStartup = func(ctx context.Context) error {
+		tail, err := currentTail(ctx)
+		if err != nil {
+			return err
+		}
+		for index := 0; index < hiddenCount; index++ {
+			if err := appendNote(ctx, tail, fmt.Sprintf("hidden-boundary-%d", index), jobdb.InterludeHumanOnly); err != nil {
+				return err
+			}
+		}
+		return appendNote(ctx, tail, "boundary", jobdb.InterludeInformTask)
 	}
 	var runs atomic.Int32
+	listenerCtx, cancelListener := context.WithCancel(context.Background())
+	defer cancelListener()
+	listenerCall := make(chan context.Context, 1)
+	var listenerChecked atomic.Bool
+	waitForStop := func(call context.Context) error {
+		select {
+		case <-call.Done():
+			return nil
+		case <-ctx.Done():
+			return fmt.Errorf("listener context survived cancellation: %w", ctx.Err())
+		}
+	}
 	task := interludeWorker{run: func(task workflow.TaskContext, data workflow.TaskData) (workflow.TaskData, error) {
 		runs.Add(1)
 		subscription, err := task.StartInterludes(task.Context())
 		if err != nil {
 			return nil, err
 		}
-		if len(subscription.Startup) != startupCount {
-			return nil, fmt.Errorf("got %d startup interludes, want %d", len(subscription.Startup), startupCount)
+		if subscription.Snapshot.Through != hiddenCount+1 || len(subscription.Startup) != 1 {
+			return nil, fmt.Errorf("got startup snapshot %v and %d interludes", subscription.Snapshot, len(subscription.Startup))
 		}
-		for index, entry := range subscription.Startup {
-			if entry.Sequence != int64(index+1) || string(entry.Payload) != fmt.Sprintf("startup-%d", index+1) {
-				return nil, fmt.Errorf("unexpected startup interlude at index %d: %v", index, entry)
+		checkFile := func(entry jobdb.Interlude, name string, sequence int64) error {
+			if entry.Sequence != sequence || entry.Audience != jobdb.InterludeInformTask || string(entry.Payload) != name || len(entry.Artifacts) != 1 || entry.Artifacts[0].Name != name+".txt" {
+				return fmt.Errorf("unexpected automatic interlude: %v, wanted %s at %d", entry, name, sequence)
 			}
+			artifact, err := task.OpenInterludeArtifact(task.Context(), entry.ID, name+".txt")
+			if err != nil {
+				return err
+			}
+			file, err := artifact.Open()
+			if err != nil {
+				return err
+			}
+			defer file.Close()
+			content, err := io.ReadAll(file)
+			if err == nil && string(content) != name {
+				return fmt.Errorf("unexpected artifact content: %q", content)
+			}
+			return err
 		}
-		delivered := make(chan string, 2)
-		stop, err := subscription.Listen(task.Context(), func(_ context.Context, value jobdb.Interlude) error {
-			delivered <- string(value.Payload)
-			return nil
+		if err := checkFile(subscription.Startup[0], "startup", hiddenCount); err != nil {
+			return nil, err
+		}
+		type delivery struct {
+			ctx   context.Context
+			entry jobdb.Interlude
+		}
+		delivered := make(chan delivery, 2)
+		_, err = subscription.Listen(listenerCtx, func(ctx context.Context, value jobdb.Interlude) error {
+			select {
+			case delivered <- delivery{ctx, value}:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
 		})
 		if err != nil {
 			return nil, err
 		}
-		defer stop()
+		var call context.Context
+		next := func(name string, sequence int64) error {
+			select {
+			case value := <-delivered:
+				call = value.ctx
+				return checkFile(value.entry, name, sequence)
+			case <-task.Context().Done():
+				return task.Context().Err()
+			}
+		}
+		if err := next("boundary", 2*hiddenCount+2); err != nil {
+			return nil, err
+		}
 		select {
 		case <-seenRenewedRead:
 		case <-task.Context().Done():
 			return nil, fmt.Errorf("no live read used a renewed lease token: %w", task.Context().Err())
 		}
-		chapters, err := runtime.ListChapters(task.Context(), jobdb.ListChaptersRequest{JobKey: key})
+		tail, err := currentTail(task.Context())
 		if err != nil {
 			return nil, err
 		}
-		tail := chapters[len(chapters)-1].Ordinal
 		if err := appendNote(task.Context(), tail, "hidden", jobdb.InterludeHumanOnly); err != nil {
 			return nil, err
+		}
+		select {
+		case <-seenLiveFrontier:
+		case <-task.Context().Done():
+			return nil, fmt.Errorf("listener did not advance the exhausted all-filtered frontier: %w", task.Context().Err())
 		}
 		if err := appendNote(task.Context(), tail, "live", jobdb.InterludeInformTask); err != nil {
 			return nil, err
 		}
-		select {
-		case value := <-delivered:
-			if value != "live" {
-				return nil, fmt.Errorf("unexpected live interlude: %s", value)
-			}
-			return data, nil
-		case <-task.Context().Done():
-			return nil, task.Context().Err()
+		if err := next("live", 2*hiddenCount+4); err != nil {
+			return nil, err
 		}
+		if scope == "tenants" {
+			cancelListener()
+			if err := waitForStop(call); err != nil {
+				return nil, err
+			}
+		}
+		listenerCall <- call
+		return data, nil
 	}}
 	job := workflow.ExecutionWorker{JobType: "fixture", Execute: func(exec workflow.ExecutionContext, input workflow.JobData) (workflow.JobData, error) {
-		return exec.DoTask(workflow.TaskCall{Site: "listener", TaskType: task.Name(), ContractVersion: 1, Command: json.RawMessage(`{}`)}, func(context.Context) (workflow.TaskData, error) { return input, nil })
+		output, err := exec.DoTask(workflow.TaskCall{Site: "listener", TaskType: task.Name(), ContractVersion: 1, Command: json.RawMessage(`{}`)}, func(context.Context) (workflow.TaskData, error) { return input, nil })
+		if err != nil {
+			return nil, err
+		}
+		if !listenerChecked.Load() {
+			select {
+			case call := <-listenerCall:
+				if err := waitForStop(call); err != nil {
+					return nil, err
+				}
+			default:
+				return nil, fmt.Errorf("task returned without testing listener cancellation")
+			}
+			listenerChecked.Store(true)
+			access := renewedAccess.Load()
+			_, err = runtime.ListInterludes(ctx, jobdb.ListInterludesRequest{InterludeRead: jobdb.InterludeRead{JobKey: key, Task: access}})
+		}
+		return output, err
 	}}
 	runnable, err := workflow.GetJobForRun(ctx, runtime, workflow.GetJobForRunRequest{JobKey: key, JobWorker: job, TaskWorkers: []workflow.TaskWorker{task}, LeaseDuration: 3 * time.Second})
 	require.NoError(t, err)
@@ -439,9 +704,8 @@ func TestTaskInterludeListenerAndReplay(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, workflow.JobRunCompleted, outcome.Status, "%+v", outcome)
 	require.EqualValues(t, 1, runs.Load())
-	require.EqualValues(t, 1, registrations.Load())
-	require.EqualValues(t, 1, revocations.Load())
-	require.True(t, rotatedRevoke.Load(), "invocation revocation must use the renewed lease token")
+	require.True(t, listenerChecked.Load())
+	require.Zero(t, retiredCalls.Load())
 	startupMu.Lock()
 	cursors := append([]string(nil), startupCursors...)
 	startupMu.Unlock()

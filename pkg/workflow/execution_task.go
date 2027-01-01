@@ -193,17 +193,9 @@ func (c *executionContext) invokeTask(worker TaskWorker, input TaskData) (TaskDa
 	if api := c.run.r.commentAPI; api != nil && !c.run.r.replay && c.run.r.lease != nil {
 		invocation, closeComments := context.WithCancel(c.ctx)
 		tc.comments = &taskComments{api: api, invocation: invocation, lease: c.run.r.lease, job: c.GetJobKey(), workerID: c.run.r.workerID}
-		finish := func() error {
-			closeComments()
-			return c.run.r.guard.observe(jobdb.ClassifyExecutionInfrastructure(tc.comments.finish(), jobdb.ExecutionInfrastructureRuntimeIO, "close_comment_invocation", &tc.comments.job, nil))
-		}
-		defer finish()
-		return c.invokeAsync(func() (output TaskData, err error) {
-			defer func() {
-				if closeErr := finish(); closeErr != nil {
-					output, err = nil, closeErr
-				}
-			}()
+		defer closeComments()
+		return c.invokeAsync(func() (TaskData, error) {
+			defer closeComments()
 			return worker.Run(tc, input)
 		})
 	}

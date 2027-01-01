@@ -24,8 +24,16 @@ builder := workflow.NewEngineBuilder().WithRuntime(runtime)
 Use `AppendChapter` with `ChapterInterlude` and an explicit anchor to write
 interludes, and `TaskContext.StartInterludes` for live task subscriptions.
 `PutChapter`, numbered reads and replay retain their numbered-only behavior.
-Retained HTTP interlude reads and invocation operations still use `/comments`;
-the old job-level comment write endpoint is not used.
+Explicit HTTP interlude reads use `/comments` and return either audience with
+whole-job read authority. Task subscriptions use the current lease credential,
+skip `human-only` entries, and stop locally; they do not register or revoke a
+read grant. Pair this Client with the pinned JobDB Server for task delivery.
+The old job-level comment write endpoint is not used.
+
+Advance the subscription cursor using the unfiltered pages, even when a page
+contains only `human-only` entries. Start live follow after the pinned startup
+watermark, not after the last item delivered to the task.
+
 `scripts/generate-http.sh` reads the runtime OpenAPI specification from the
 exact JobDB Go module pin for both outbound bindings and project routes. No
 local spec copy or import rewriting is needed.

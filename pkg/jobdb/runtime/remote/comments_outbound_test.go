@@ -9,10 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"testing/synctest"
-	"time"
 
-	"github.com/colony-2/jobdb-client/pkg/internal/commentinvocation"
 	"github.com/colony-2/jobdb-client/pkg/jobdb/internal/runtimeapi"
 	"github.com/colony-2/jobdb/pkg/jobdb"
 	"github.com/stretchr/testify/require"
@@ -58,7 +55,7 @@ func TestCommentArtifactUploadLimits(t *testing.T) {
 		require.Equal(t, http.MethodPost, request.Method)
 		require.Equal(t, "/v1/tenants/tenant/jobs/job/add_chapter", request.URL.Path)
 		require.Empty(t, request.Header.Get("X-JobDB-Lease-Token"))
-		require.Empty(t, request.Header.Get(commentInvocationHeader))
+		require.Empty(t, request.Header.Get("X-JobDB-Comment-Invocation"))
 		var body runtimeapi.AppendInterludeRequest
 		require.NoError(t, json.NewDecoder(request.Body).Decode(&body))
 		require.EqualValues(t, jobdb.ChapterInterlude, body.Kind)
@@ -166,77 +163,47 @@ func TestCommentArtifactDownloadBoundsAndIndependentOpens(t *testing.T) {
 	}
 }
 
-func TestCommentInvocationReplacementPublishesAfterReceipt(t *testing.T) {
-	const initial = "62d0c438-5811-4674-8b31-375192cb9a5d"
-	const replacement = "75fec812-b4aa-4fe6-be34-d22a546ac2af"
-	pending := make(chan struct{})
-	acknowledge := make(chan struct{})
-	owner := jobdb.InterludeTaskAccess{JobKey: jobdb.JobKey{TenantId: "tenant", JobId: "job"}, LeaseID: "lease", LeaseToken: "token"}
-	calls := make(chan string, 16)
-	runtime, err := New("http://jobdb.invalid", &http.Client{Transport: infrastructureTransport(func(request *http.Request) (*http.Response, error) {
-		id := request.Header.Get(commentInvocationHeader)
-		calls <- request.Method + ":" + id
-		response := &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{}`))}
-		switch request.Method {
-		case http.MethodPost:
-			if len(calls) == 1 {
-				response.Header.Set(commentInvocationHeader, initial)
-				return response, nil
+func TestLeaseScopedInterludeReadErrors(t *testing.T) {
+	transportErr := errors.New("failed read transport")
+	for _, test := range []struct {
+		name   string
+		status int
+		body   string
+		want   error
+	}{
+		{"denied", 403, `{"code":"lease_permission_denied"}`, jobdb.ErrLeasePermissionDenied},
+		{"lost", 409, `{"code":"execution_lease_lost"}`, jobdb.ErrExecutionLeaseLost},
+		{"transport", 0, "", transportErr},
+		{"canceled", 0, "", context.Canceled},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var calls int
+			runtime, err := New("http://jobdb.invalid", &http.Client{Transport: infrastructureTransport(func(request *http.Request) (*http.Response, error) {
+				calls++
+				require.Equal(t, http.MethodGet, request.Method)
+				require.Equal(t, "/v2/tenants/tenant/jobs/job/leases/lease/comments", request.URL.Path)
+				require.Equal(t, "current-token", request.Header.Get("X-JobDB-Lease-Token"))
+				require.Empty(t, request.Header.Get("X-JobDB-Comment-Invocation"))
+				require.Empty(t, request.Header.Get("X-JobDB-Comment-Invocation-Sent-At-Ns"))
+				if err := request.Context().Err(); err != nil {
+					return nil, err
+				}
+				if test.status == 0 {
+					return nil, transportErr
+				}
+				return &http.Response{StatusCode: test.status, Body: io.NopCloser(strings.NewReader(test.body))}, nil
+			})})
+			require.NoError(t, err)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if test.want == context.Canceled {
+				cancel()
 			}
-			close(pending)
-			select {
-			case <-acknowledge:
-			case <-request.Context().Done():
-				return nil, request.Context().Err()
-			}
-			response.Header.Set(commentInvocationHeader, replacement)
-		case http.MethodPatch:
-			response.StatusCode = 403
-			response.Body = io.NopCloser(strings.NewReader(`{"code":"lease_permission_denied"}`))
-		}
-		return response, nil
-	})})
-	require.NoError(t, err)
-	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
-	defer cancel()
-	bound, closeInvocation, err := runtime.OpenInterludeInvocation(ctx, owner, nil)
-	require.NoError(t, err)
-	defer closeInvocation()
-	require.Equal(t, initial, commentinvocation.ID(bound))
-	select {
-	case <-pending:
-	case <-ctx.Done():
-		t.Fatal("replacement registration never started")
+			key := jobdb.JobKey{TenantId: "tenant", JobId: "job"}
+			access := jobdb.InterludeTaskAccess{JobKey: key, LeaseID: "lease", LeaseToken: "current-token"}
+			_, err = runtime.ListInterludes(ctx, jobdb.ListInterludesRequest{InterludeRead: jobdb.InterludeRead{JobKey: key, Task: &access}})
+			require.ErrorIs(t, err, test.want)
+			require.Equal(t, 1, calls)
+		})
 	}
-	require.Empty(t, commentinvocation.ID(bound))
-	close(acknowledge)
-	require.Eventually(t, func() bool { return commentinvocation.ID(bound) == replacement }, time.Second, time.Millisecond)
-	require.NoError(t, closeInvocation())
-	close(calls)
-	var observed []string
-	for call := range calls {
-		observed = append(observed, call)
-	}
-	require.Equal(t, []string{"POST:", "PATCH:" + initial, "DELETE:" + initial, "POST:", "DELETE:" + replacement}, observed)
-}
-
-func TestCommentInvocationDrainsLostInitialReceipt(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		lost := errors.New("lost registration receipt")
-		var sentAt time.Time
-		runtime, err := New("http://jobdb.invalid", &http.Client{Transport: infrastructureTransport(func(request *http.Request) (*http.Response, error) {
-			require.Equal(t, http.MethodPost, request.Method)
-			require.Empty(t, request.Header.Get(commentInvocationHeader))
-			require.NotEmpty(t, request.Header.Get(commentInvocationSentAtHeader))
-			sentAt = time.Now()
-			return nil, lost
-		})})
-		require.NoError(t, err)
-		owner := jobdb.InterludeTaskAccess{JobKey: jobdb.JobKey{TenantId: "tenant", JobId: "job"}, LeaseID: "lease", LeaseToken: "token"}
-		bound, stop, err := runtime.OpenInterludeInvocation(t.Context(), owner, nil)
-		require.ErrorIs(t, err, lost)
-		require.Nil(t, bound)
-		require.Nil(t, stop)
-		require.GreaterOrEqual(t, time.Since(sentAt), commentInvocationTTL+commentInvocationSkew)
-	})
 }

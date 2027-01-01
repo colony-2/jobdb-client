@@ -3,7 +3,6 @@ package remote
 import (
 	"context"
 	"encoding/json"
-	"github.com/colony-2/jobdb-client/pkg/internal/commentinvocation"
 	"github.com/colony-2/jobdb-client/pkg/jobdb/internal/runtimeapi"
 	"github.com/colony-2/jobdb/pkg/jobdb"
 )
@@ -33,7 +32,7 @@ func (r *Runtime) CreateDelegation(ctx context.Context, parent jobdb.ExecutionLe
 		}
 		grant = owner.Grant
 	}
-	token, c, err := attenuateGrantForInvocation(grant, req, commentinvocation.ID(ctx))
+	token, c, err := attenuateGrant(grant, req)
 	if err != nil {
 		return nil, err
 	}

@@ -98,6 +98,8 @@ github.com/cncf/xds/go v0.0.0-20260202195803-dba9d589def2 h1:aBangftG7EVZoUb69Os
 github.com/cncf/xds/go v0.0.0-20260202195803-dba9d589def2/go.mod h1:qwXFYgsP6T7XnJtbKlf1HP8AjxZZyzxMmc+Lq5GjlU4=
 github.com/colony-2/jobdb v0.0.99-0.20261231234154-8d21e82c1b56 h1:46takAhkSzqmzQGHhB5dOB695SskF236Ux1FRXIaAwQ=
 github.com/colony-2/jobdb v0.0.99-0.20261231234154-8d21e82c1b56/go.mod h1:n7izHFdalmgYQkl26GCZQsq0w0FYczUP+hkZA6kBNvA=
+github.com/colony-2/jobdb v0.0.99-0.20270101222228-a02bd38074ab h1:mVbSTEeL86aBByQKvRrAAt8CIU9GVoPZfoErKrOrmJk=
+github.com/colony-2/jobdb v0.0.99-0.20270101222228-a02bd38074ab/go.mod h1:n7izHFdalmgYQkl26GCZQsq0w0FYczUP+hkZA6kBNvA=
 github.com/cpuguy83/go-md2man/v2 v2.0.6/go.mod h1:oOW0eioCTA6cOiMLiUPZOpcVxMig6NIQQ7OS05n1F4g=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=

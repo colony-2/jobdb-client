@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
@@ -78,10 +79,35 @@ func TestPairedRuntimeRoundTrip(t *testing.T) {
 func checkWorkerSDK(t *testing.T, ctx context.Context, runtime jobdb.WorkflowRuntime) {
 	t.Helper()
 	key := newJob(t, runtime, "matrix")
+	anchor := int64(0)
+	appender := runtime.(jobdb.ChapterAppender)
+	for _, audience := range []jobdb.InterludeAudience{jobdb.InterludeHumanOnly, jobdb.InterludeInformTask} {
+		_, err := appender.AppendChapter(ctx, jobdb.AppendChapterRequest{
+			Kind: jobdb.ChapterInterlude,
+			Interlude: &jobdb.AppendInterludeRequest{
+				JobKey: key, Anchor: &anchor, RetryKey: string(audience), Payload: []byte(audience), Audience: audience,
+			},
+		})
+		require.NoError(t, err)
+	}
 	want := workflow.NewTaskDataOrPanic("worker result")
 	runs := 0
-	task := interludeWorker{run: func(_ workflow.TaskContext, _ workflow.TaskData) (workflow.TaskData, error) {
+	task := interludeWorker{run: func(task workflow.TaskContext, _ workflow.TaskData) (workflow.TaskData, error) {
 		runs++
+		subscription, err := task.StartInterludes(task.Context())
+		if err != nil {
+			return nil, err
+		}
+		if len(subscription.Startup) != 1 || subscription.Startup[0].Audience != jobdb.InterludeInformTask {
+			return nil, fmt.Errorf("unexpected startup delivery: %v", subscription.Startup)
+		}
+		page, err := task.ListInterludes(task.Context(), 0, nil, 10)
+		if err != nil {
+			return nil, err
+		}
+		if len(page.Comments) != 2 || page.Comments[0].Audience != jobdb.InterludeHumanOnly || page.Comments[1].Audience != jobdb.InterludeInformTask {
+			return nil, fmt.Errorf("unexpected explicit interlude read: %v", page.Comments)
+		}
 		return want, nil
 	}}
 	worker := workflow.ExecutionWorker{JobType: "fixture", Execute: func(exec workflow.ExecutionContext, input workflow.JobData) (workflow.JobData, error) {
