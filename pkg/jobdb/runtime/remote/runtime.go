@@ -22,6 +22,7 @@ type Runtime struct {
 	legacyListPolling   atomic.Bool
 	delegations         *delegationTransport
 	configurationLimits jobdb.ConfigurationLimits
+	projectScoped       bool
 	raw                 *runtimeapi.Client
 	client              *runtimeapi.ClientWithResponses
 }
@@ -550,6 +551,10 @@ func (r *Runtime) ListChapters(ctx context.Context, req jobdb.ListChaptersReques
 }
 
 func (r *Runtime) PutChapter(ctx context.Context, req jobdb.PutChapterRequest) error {
+	return r.putChapter(ctx, req, nil)
+}
+
+func (r *Runtime) putChapter(ctx context.Context, req jobdb.PutChapterRequest, kind *runtimeapi.AddChapterRequestKind) error {
 	// Delegated writes retain their existing server-side authorization precedence.
 	if !isDelegationToken(req.LeaseToken) {
 		var record []byte
@@ -577,6 +582,7 @@ func (r *Runtime) PutChapter(ctx context.Context, req jobdb.PutChapterRequest) e
 	if err != nil {
 		return err
 	}
+	body.Kind = kind
 	ctx = withRequestInfrastructureSource(ctx, req.Ref.JobKey, &req.Ref.Ordinal)
 	resp, err := r.client.AddChapterWithLeaseWithResponse(
 		ctx,

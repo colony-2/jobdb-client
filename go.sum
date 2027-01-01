@@ -6,8 +6,8 @@ github.com/bahlo/generic-list-go v0.2.0/go.mod h1:2KvAjgMlE5NNynlg/5iLrrCCZ2+5xW
 github.com/bmatcuk/doublestar v1.1.1/go.mod h1:UD6OnuiIn0yFxxA2le/rnRU1G4RaI4UvFv1sNto9p6w=
 github.com/buger/jsonparser v1.1.1 h1:2PnMjfWD7wBILjqQbt530v576A/cAbQvEW9gGIpYMUs=
 github.com/buger/jsonparser v1.1.1/go.mod h1:6RYKKt7H4d4+iWqouImQ9R2FZql3VbhNgx27UK13J/0=
-github.com/colony-2/jobdb v0.0.99-0.20261221223826-2375e8c9aea9 h1:SPBaePq/TOf/S6NRkvtsC+15IKG8fwtzVPWr5cOHENE=
-github.com/colony-2/jobdb v0.0.99-0.20261221223826-2375e8c9aea9/go.mod h1:45c4NbbKzZt8uRHgWUktOoGhsTkO8ogELlfxdqXJ4Ek=
+github.com/colony-2/jobdb v0.0.99-0.20261231234154-8d21e82c1b56 h1:46takAhkSzqmzQGHhB5dOB695SskF236Ux1FRXIaAwQ=
+github.com/colony-2/jobdb v0.0.99-0.20261231234154-8d21e82c1b56/go.mod h1:n7izHFdalmgYQkl26GCZQsq0w0FYczUP+hkZA6kBNvA=
 github.com/cpuguy83/go-md2man/v2 v2.0.6/go.mod h1:oOW0eioCTA6cOiMLiUPZOpcVxMig6NIQQ7OS05n1F4g=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc h1:U9qPSI2PIWSS1VwoXQT9A3Wy9MM3WgvqSxFWenqJduM=

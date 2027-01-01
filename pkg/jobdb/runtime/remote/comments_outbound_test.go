@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/colony-2/jobdb-client/pkg/internal/commentinvocation"
+	"github.com/colony-2/jobdb-client/pkg/jobdb/internal/runtimeapi"
 	"github.com/colony-2/jobdb/pkg/jobdb"
 	"github.com/stretchr/testify/require"
 )
@@ -33,8 +34,15 @@ type commentZeroes struct{}
 
 func (commentZeroes) Read(buffer []byte) (int, error) { clear(buffer); return len(buffer), nil }
 
+func appendTestInterlude(t *testing.T, runtime *Runtime, uploads []jobdb.ArtifactUpload) (jobdb.AppendChapterResult, error) {
+	t.Helper()
+	anchor := int64(0)
+	return runtime.AppendChapter(t.Context(), jobdb.AppendChapterRequest{Kind: jobdb.ChapterInterlude, Interlude: &jobdb.AppendInterludeRequest{
+		JobKey: jobdb.JobKey{TenantId: "tenant", JobId: "job"}, Anchor: &anchor, RetryKey: "retry", ArtifactUploads: uploads,
+	}})
+}
+
 func TestCommentArtifactUploadLimits(t *testing.T) {
-	key := jobdb.JobKey{TenantId: "tenant", JobId: "job"}
 	tracked := []*trackedCommentBody{}
 	upload := func(size int64) jobdb.ArtifactUpload {
 		return jobdb.ArtifactUpload{Name: "attachment", Size: size, Open: func() (io.ReadCloser, error) {
@@ -48,12 +56,18 @@ func TestCommentArtifactUploadLimits(t *testing.T) {
 		defer request.Body.Close()
 		sent++
 		require.Equal(t, http.MethodPost, request.Method)
-		require.Equal(t, "/v2/tenants/tenant/jobs/job/comments", request.URL.Path)
-		var body commentPost
+		require.Equal(t, "/v1/tenants/tenant/jobs/job/add_chapter", request.URL.Path)
+		require.Empty(t, request.Header.Get("X-JobDB-Lease-Token"))
+		require.Empty(t, request.Header.Get(commentInvocationHeader))
+		var body runtimeapi.AppendInterludeRequest
 		require.NoError(t, json.NewDecoder(request.Body).Decode(&body))
-		require.Len(t, body.Attachments, maxCommentArtifacts)
-		require.Len(t, body.Attachments[0].Data, maxCommentArtifactBytes)
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{}`))}, nil
+		require.EqualValues(t, jobdb.ChapterInterlude, body.Kind)
+		require.NotNil(t, body.Anchor)
+		require.Zero(t, *body.Anchor)
+		require.NotNil(t, body.Attachments)
+		require.Len(t, *body.Attachments, maxCommentArtifacts)
+		require.Len(t, (*body.Attachments)[0].DataBase64, maxCommentArtifactBytes)
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"id":"stored"}`))}, nil
 	})})
 	require.NoError(t, err)
 	uploads := make([]jobdb.ArtifactUpload, maxCommentArtifacts)
@@ -61,15 +75,16 @@ func TestCommentArtifactUploadLimits(t *testing.T) {
 	for index := 1; index < len(uploads); index++ {
 		uploads[index] = upload(0)
 	}
-	_, err = runtime.PostCommentV2(t.Context(), jobdb.PostCommentV2Request{JobKey: key, ArtifactUploads: uploads})
+	result, err := appendTestInterlude(t, runtime, uploads)
 	require.NoError(t, err)
+	require.Equal(t, "stored", result.Interlude.ID)
 	for _, body := range tracked {
 		require.True(t, body.closed)
 	}
-	_, err = runtime.PostCommentV2(t.Context(), jobdb.PostCommentV2Request{JobKey: key, ArtifactUploads: append(uploads, upload(0))})
-	require.ErrorIs(t, err, jobdb.ErrInvalidComment)
-	_, err = runtime.PostCommentV2(t.Context(), jobdb.PostCommentV2Request{JobKey: key, ArtifactUploads: []jobdb.ArtifactUpload{upload(maxCommentArtifactBytes - 1), upload(2)}})
-	require.ErrorIs(t, err, jobdb.ErrInvalidComment)
+	_, err = appendTestInterlude(t, runtime, append(uploads, upload(0)))
+	require.ErrorIs(t, err, jobdb.ErrInvalidInterlude)
+	_, err = appendTestInterlude(t, runtime, []jobdb.ArtifactUpload{upload(maxCommentArtifactBytes - 1), upload(2)})
+	require.ErrorIs(t, err, jobdb.ErrInvalidInterlude)
 	require.Equal(t, 1, sent)
 }
 
@@ -91,12 +106,12 @@ func TestCommentArtifactUploadFailures(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			body := &trackedCommentBody{Reader: test.body, closeErr: test.closeErr}
-			_, err := runtime.PostCommentV2(t.Context(), jobdb.PostCommentV2Request{ArtifactUploads: []jobdb.ArtifactUpload{{Size: test.size, Open: func() (io.ReadCloser, error) { return body, nil }}}})
-			require.ErrorIs(t, err, jobdb.ErrInvalidComment)
+			_, err := appendTestInterlude(t, runtime, []jobdb.ArtifactUpload{{Size: test.size, Open: func() (io.ReadCloser, error) { return body, nil }}})
+			require.ErrorIs(t, err, jobdb.ErrInvalidInterlude)
 			require.True(t, body.closed)
 		})
 	}
-	_, err = runtime.PostCommentV2(t.Context(), jobdb.PostCommentV2Request{ArtifactUploads: []jobdb.ArtifactUpload{{Size: 1, Open: func() (io.ReadCloser, error) { return nil, cause }}}})
+	_, err = appendTestInterlude(t, runtime, []jobdb.ArtifactUpload{{Size: 1, Open: func() (io.ReadCloser, error) { return nil, cause }}})
 	require.ErrorIs(t, err, cause)
 }
 
@@ -120,7 +135,7 @@ func TestCommentArtifactDownloadBoundsAndIndependentOpens(t *testing.T) {
 				return &http.Response{StatusCode: 200, Body: body, ContentLength: test.length}, nil
 			})})
 			require.NoError(t, err)
-			reader, err := runtime.OpenCommentArtifactV2(t.Context(), jobdb.OpenCommentArtifactV2Request{Name: "fixture", GetCommentV2Request: jobdb.GetCommentV2Request{CommentReadV2: jobdb.CommentReadV2{JobKey: jobdb.JobKey{TenantId: "tenant", JobId: "job"}}, ID: "1"}})
+			reader, err := runtime.OpenInterludeArtifact(t.Context(), jobdb.OpenInterludeArtifactRequest{Name: "fixture", GetInterludeRequest: jobdb.GetInterludeRequest{InterludeRead: jobdb.InterludeRead{JobKey: jobdb.JobKey{TenantId: "tenant", JobId: "job"}}, ID: "1"}})
 			require.True(t, body.closed)
 			if !test.success {
 				require.Error(t, err)
@@ -156,7 +171,7 @@ func TestCommentInvocationReplacementPublishesAfterReceipt(t *testing.T) {
 	const replacement = "75fec812-b4aa-4fe6-be34-d22a546ac2af"
 	pending := make(chan struct{})
 	acknowledge := make(chan struct{})
-	owner := jobdb.CommentTaskAccess{JobKey: jobdb.JobKey{TenantId: "tenant", JobId: "job"}, LeaseID: "lease", LeaseToken: "token"}
+	owner := jobdb.InterludeTaskAccess{JobKey: jobdb.JobKey{TenantId: "tenant", JobId: "job"}, LeaseID: "lease", LeaseToken: "token"}
 	calls := make(chan string, 16)
 	runtime, err := New("http://jobdb.invalid", &http.Client{Transport: infrastructureTransport(func(request *http.Request) (*http.Response, error) {
 		id := request.Header.Get(commentInvocationHeader)
@@ -184,7 +199,7 @@ func TestCommentInvocationReplacementPublishesAfterReceipt(t *testing.T) {
 	require.NoError(t, err)
 	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 	defer cancel()
-	bound, closeInvocation, err := runtime.OpenCommentInvocationV2(ctx, owner, nil)
+	bound, closeInvocation, err := runtime.OpenInterludeInvocation(ctx, owner, nil)
 	require.NoError(t, err)
 	defer closeInvocation()
 	require.Equal(t, initial, commentinvocation.ID(bound))
@@ -217,8 +232,8 @@ func TestCommentInvocationDrainsLostInitialReceipt(t *testing.T) {
 			return nil, lost
 		})})
 		require.NoError(t, err)
-		owner := jobdb.CommentTaskAccess{JobKey: jobdb.JobKey{TenantId: "tenant", JobId: "job"}, LeaseID: "lease", LeaseToken: "token"}
-		bound, stop, err := runtime.OpenCommentInvocationV2(t.Context(), owner, nil)
+		owner := jobdb.InterludeTaskAccess{JobKey: jobdb.JobKey{TenantId: "tenant", JobId: "job"}, LeaseID: "lease", LeaseToken: "token"}
+		bound, stop, err := runtime.OpenInterludeInvocation(t.Context(), owner, nil)
 		require.ErrorIs(t, err, lost)
 		require.Nil(t, bound)
 		require.Nil(t, stop)

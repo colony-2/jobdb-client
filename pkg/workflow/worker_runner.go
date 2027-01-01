@@ -25,7 +25,7 @@ type workerRunnerOptions struct {
 }
 
 type workerRunner struct {
-	commentAPI jobdb.CommentsV2
+	commentAPI jobdb.InterludeReader
 	guard      infrastructureGuard
 	handoff    *handoffState
 	beforeRun  func(context.Context, ExecutionLease) error
@@ -81,7 +81,7 @@ func newWorkerRunner(runtime WorkflowRuntime, ws *WorkSet, lease ExecutionLease,
 		cell:           cell,
 	}
 	runner.runtime = &guardedRuntime{WorkflowRuntime: runtime, guard: &runner.guard}
-	runner.commentAPI, _ = runtime.(jobdb.CommentsV2)
+	runner.commentAPI = runtime
 	return runner
 }
 

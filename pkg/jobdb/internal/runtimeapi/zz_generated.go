@@ -27,9 +27,25 @@ const (
 	LeaseTokenScopes = "leaseToken.Scopes"
 )
 
+// Defines values for AddChapterRequestKind.
+const (
+	Numbered AddChapterRequestKind = "numbered"
+)
+
 // Defines values for AdditionalInputChapterKind.
 const (
 	AdditionalInput AdditionalInputChapterKind = "additionalInput"
+)
+
+// Defines values for AppendInterludeRequestAudience.
+const (
+	HumanOnly  AppendInterludeRequestAudience = "human-only"
+	InformTask AppendInterludeRequestAudience = "inform-task"
+)
+
+// Defines values for AppendInterludeRequestKind.
+const (
+	Interlude AppendInterludeRequestKind = "interlude"
 )
 
 // Defines values for CellState.
@@ -254,9 +270,13 @@ type AddChapterRequest struct {
 	// ArtifactUploads Artifact payloads attached to this chapter write. Missing and empty
 	// arrays are both treated as no uploads; artifacts do not exist as
 	// independent durable resources until the chapter commit succeeds.
-	ArtifactUploads *[]ArtifactWrite `json:"artifactUploads,omitempty"`
-	Chapter         ChapterRecord    `json:"chapter"`
+	ArtifactUploads *[]ArtifactWrite       `json:"artifactUploads,omitempty"`
+	Chapter         ChapterRecord          `json:"chapter"`
+	Kind            *AddChapterRequestKind `json:"kind,omitempty"`
 }
+
+// AddChapterRequestKind defines model for AddChapterRequest.Kind.
+type AddChapterRequestKind string
 
 // AdditionalInputChapter defines model for AdditionalInputChapter.
 type AdditionalInputChapter struct {
@@ -284,6 +304,25 @@ type AppErrorPayload struct {
 
 // AppendArtifactReference defines model for AppendArtifactReference.
 type AppendArtifactReference = jobdb.ArtifactKey
+
+// AppendInterludeRequest defines model for AppendInterludeRequest.
+type AppendInterludeRequest struct {
+	Anchor      *int64 `json:"anchor"`
+	Attachments *[]struct {
+		DataBase64 []byte `json:"dataBase64"`
+		Name       string `json:"name"`
+	} `json:"attachments,omitempty"`
+	Audience      *AppendInterludeRequestAudience `json:"audience,omitempty"`
+	Kind          AppendInterludeRequestKind      `json:"kind"`
+	PayloadBase64 *[]byte                         `json:"payloadBase64,omitempty"`
+	RetryKey      string                          `json:"retryKey"`
+}
+
+// AppendInterludeRequestAudience defines model for AppendInterludeRequest.Audience.
+type AppendInterludeRequestAudience string
+
+// AppendInterludeRequestKind defines model for AppendInterludeRequest.Kind.
+type AppendInterludeRequestKind string
 
 // AppendJobTemplate defines model for AppendJobTemplate.
 type AppendJobTemplate struct {
@@ -667,6 +706,9 @@ type InputReference struct {
 	Hash    *string `json:"hash,omitempty"`
 	Ordinal int64   `json:"ordinal"`
 }
+
+// InterludeReceipt defines model for InterludeReceipt.
+type InterludeReceipt = jobdb.Interlude
 
 // JobAttemptOutcomeChapter defines model for JobAttemptOutcomeChapter.
 type JobAttemptOutcomeChapter struct {
@@ -1871,6 +1913,9 @@ type StartOrAppendJobJSONRequestBody = StartOrAppendJobRequest
 // PutJobJSONRequestBody defines body for PutJob for application/json ContentType.
 type PutJobJSONRequestBody = SubmitJobRequest
 
+// AddChapterForJobJSONRequestBody defines body for AddChapterForJob for application/json ContentType.
+type AddChapterForJobJSONRequestBody = AppendInterludeRequest
+
 // CancelJobJSONRequestBody defines body for CancelJob for application/json ContentType.
 type CancelJobJSONRequestBody = CancelJobRequest
 
@@ -2707,6 +2752,11 @@ type ClientInterface interface {
 
 	PutJob(ctx context.Context, tenantId TenantId, jobId JobId, body PutJobJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AddChapterForJobWithBody request with any body
+	AddChapterForJobWithBody(ctx context.Context, tenantId TenantId, jobId JobId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	AddChapterForJob(ctx context.Context, tenantId TenantId, jobId JobId, body AddChapterForJobJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CancelJobWithBody request with any body
 	CancelJobWithBody(ctx context.Context, tenantId TenantId, jobId JobId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -3293,6 +3343,30 @@ func (c *Client) PutJobWithBody(ctx context.Context, tenantId TenantId, jobId Jo
 
 func (c *Client) PutJob(ctx context.Context, tenantId TenantId, jobId JobId, body PutJobJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPutJobRequest(c.Server, tenantId, jobId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) AddChapterForJobWithBody(ctx context.Context, tenantId TenantId, jobId JobId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddChapterForJobRequestWithBody(c.Server, tenantId, jobId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) AddChapterForJob(ctx context.Context, tenantId TenantId, jobId JobId, body AddChapterForJobJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddChapterForJobRequest(c.Server, tenantId, jobId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -5207,6 +5281,60 @@ func NewPutJobRequestWithBody(server string, tenantId TenantId, jobId JobId, con
 	}
 
 	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAddChapterForJobRequest calls the generic AddChapterForJob builder with application/json body
+func NewAddChapterForJobRequest(server string, tenantId TenantId, jobId JobId, body AddChapterForJobJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddChapterForJobRequestWithBody(server, tenantId, jobId, "application/json", bodyReader)
+}
+
+// NewAddChapterForJobRequestWithBody generates requests for AddChapterForJob with any type of body
+func NewAddChapterForJobRequestWithBody(server string, tenantId TenantId, jobId JobId, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "tenantId", runtime.ParamLocationPath, tenantId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "jobId", runtime.ParamLocationPath, jobId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/tenants/%s/jobs/%s/add_chapter", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -7615,6 +7743,11 @@ type ClientWithResponsesInterface interface {
 
 	PutJobWithResponse(ctx context.Context, tenantId TenantId, jobId JobId, body PutJobJSONRequestBody, reqEditors ...RequestEditorFn) (*PutJobHTTPResponse, error)
 
+	// AddChapterForJobWithBodyWithResponse request with any body
+	AddChapterForJobWithBodyWithResponse(ctx context.Context, tenantId TenantId, jobId JobId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddChapterForJobHTTPResponse, error)
+
+	AddChapterForJobWithResponse(ctx context.Context, tenantId TenantId, jobId JobId, body AddChapterForJobJSONRequestBody, reqEditors ...RequestEditorFn) (*AddChapterForJobHTTPResponse, error)
+
 	// CancelJobWithBodyWithResponse request with any body
 	CancelJobWithBodyWithResponse(ctx context.Context, tenantId TenantId, jobId JobId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CancelJobHTTPResponse, error)
 
@@ -8339,6 +8472,29 @@ func (r PutJobHTTPResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r PutJobHTTPResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type AddChapterForJobHTTPResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *InterludeReceipt
+	JSONDefault  *ErrorResponse
+}
+
+// Status returns HTTPResponse.Status
+func (r AddChapterForJobHTTPResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddChapterForJobHTTPResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -9473,6 +9629,23 @@ func (c *ClientWithResponses) PutJobWithResponse(ctx context.Context, tenantId T
 		return nil, err
 	}
 	return ParsePutJobHTTPResponse(rsp)
+}
+
+// AddChapterForJobWithBodyWithResponse request with arbitrary body returning *AddChapterForJobHTTPResponse
+func (c *ClientWithResponses) AddChapterForJobWithBodyWithResponse(ctx context.Context, tenantId TenantId, jobId JobId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddChapterForJobHTTPResponse, error) {
+	rsp, err := c.AddChapterForJobWithBody(ctx, tenantId, jobId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddChapterForJobHTTPResponse(rsp)
+}
+
+func (c *ClientWithResponses) AddChapterForJobWithResponse(ctx context.Context, tenantId TenantId, jobId JobId, body AddChapterForJobJSONRequestBody, reqEditors ...RequestEditorFn) (*AddChapterForJobHTTPResponse, error) {
+	rsp, err := c.AddChapterForJob(ctx, tenantId, jobId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddChapterForJobHTTPResponse(rsp)
 }
 
 // CancelJobWithBodyWithResponse request with arbitrary body returning *CancelJobHTTPResponse
@@ -11046,6 +11219,39 @@ func ParsePutJobHTTPResponse(rsp *http.Response) (*PutJobHTTPResponse, error) {
 			return nil, err
 		}
 		response.JSON413 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddChapterForJobHTTPResponse parses an HTTP response from a AddChapterForJobWithResponse call
+func ParseAddChapterForJobHTTPResponse(rsp *http.Response) (*AddChapterForJobHTTPResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddChapterForJobHTTPResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest InterludeReceipt
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest ErrorResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
 
 	}
 

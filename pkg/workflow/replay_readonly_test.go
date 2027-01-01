@@ -169,6 +169,10 @@ func TestReplayReadOnlyRuntimeRejectsMutations(t *testing.T) {
 			_, err := replayRuntime.StartOrAppendJob(ctx, jobdb.StartOrAppendJobRequest{})
 			return err
 		}},
+		{name: "AppendChapter", call: func() error {
+			_, err := replayRuntime.AppendChapter(ctx, jobdb.AppendChapterRequest{Kind: jobdb.ChapterInterlude})
+			return err
+		}},
 		{name: "CreateCell", call: func() error { _, err := replayRuntime.CreateCell(ctx, jobdb.CreateCellRequest{}); return err }},
 		{name: "UpdateCell", call: func() error { _, err := replayRuntime.UpdateCell(ctx, jobdb.UpdateCellRequest{}); return err }},
 		{name: "RetireCell", call: func() error { _, err := replayRuntime.RetireCell(ctx, jobdb.RetireCellRequest{}); return err }},
@@ -196,5 +200,8 @@ func TestReplayReadOnlyRuntimeAllowsReads(t *testing.T) {
 	}
 	if chapter.Ordinal != 0 || chapter.TaskType != job.Name() {
 		t.Fatalf("unexpected chapter: %+v", chapter)
+	}
+	if _, err := replayRuntime.ListInterludes(t.Context(), jobdb.ListInterludesRequest{InterludeRead: jobdb.InterludeRead{JobKey: jobKey}}); !errors.Is(err, jobdb.ErrInterludeReadsUnsupported) {
+		t.Fatalf("ListInterludes must not reach live history in replay: %v", err)
 	}
 }

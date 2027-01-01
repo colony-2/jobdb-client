@@ -167,5 +167,10 @@ func NewProjectRuntime(baseURL string, client *http.Client, options ...Option) (
 		next = http.DefaultTransport
 	}
 	copy.Transport = projectTransport{next: next}
-	return New(baseURL, &copy, options...)
+	runtime, err := New(baseURL, &copy, options...)
+	if err != nil {
+		return nil, err
+	}
+	runtime.projectScoped = true
+	return runtime, nil
 }

@@ -2,14 +2,14 @@
 
 Client uses JobDB's portable Go API directly from `github.com/colony-2/jobdb/pkg/jobdb`.
 The old Client contract import path is removed. The JobDB dependency in
-`go.mod` is the pre-split baseline, not a cutover candidate. Resolving the
+`go.mod` pins the landed tagged chapter-append contract. Resolving the
 JobDB module is intentional; the SDK and outbound packages must not compile
 the HTTP server, runtime implementations, CLI or database-driver packages.
 Use `go list -m all` to record selected module versions and `go list -deps`
 on the remote-only consumer to check that boundary. A driver module can be
 selected without any of its packages appearing in the consumer's build graph.
-The combined `jobdb` command is a separate step once a normally resolvable
-JobDB split version supplies `NewServerRootCmd`.
+The interoperability fixture composes the combined command through JobDB's
+`NewServerRootCmd` and Client's `RegisterRemoteAdmin`; it is not an SDK dependency.
 
 ```go
 runtime, err := remote.New(endpoint, httpClient)
@@ -21,9 +21,20 @@ builder := workflow.NewEngineBuilder().WithRuntime(runtime)
 
 `cli.RegisterRemoteAdmin` accepts an existing Cobra root and augments its
 `project` group. JobDB owns authority and the embedded server CLI.
+Use `AppendChapter` with `ChapterInterlude` and an explicit anchor to write
+interludes, and `TaskContext.StartInterludes` for live task subscriptions.
+`PutChapter`, numbered reads and replay retain their numbered-only behavior.
+Retained HTTP interlude reads and invocation operations still use `/comments`;
+the old job-level comment write endpoint is not used.
 `scripts/generate-http.sh` reads the runtime OpenAPI specification from the
 exact JobDB Go module pin for both outbound bindings and project routes. No
 local spec copy or import rewriting is needed.
+
+Run `bash scripts/check-chapter-contract.sh --checkout RECEIPT_DIRECTORY` before
+review, then repeat with the merged Client pseudo-version instead of `--checkout`
+alongside `scripts/check-consumer.sh --normal`. The separate combined-command
+fixture verifies the exact JobDB pin without including server packages in the
+remote-only consumer graph.
 The private v4 identity descriptor retains field numbers and presence from the
 source projection but has a distinct package and descriptor path. It is not
 an on-disk record codec. The oracle in `pkg/jobdb/historycodec/testdata` was

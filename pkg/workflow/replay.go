@@ -105,6 +105,34 @@ func (r replayReadOnlyRuntime) PutChapter(context.Context, PutChapterRequest) er
 	return replayMutationError("put chapter")
 }
 
+func (r replayReadOnlyRuntime) AppendChapter(context.Context, jobdb.AppendChapterRequest) (jobdb.AppendChapterResult, error) {
+	return jobdb.AppendChapterResult{}, replayMutationError("append chapter")
+}
+
+func (r replayReadOnlyRuntime) ListInterludes(context.Context, jobdb.ListInterludesRequest) (jobdb.InterludePage, error) {
+	return jobdb.InterludePage{}, jobdb.ErrInterludeReadsUnsupported
+}
+
+func (r replayReadOnlyRuntime) GetInterlude(context.Context, jobdb.GetInterludeRequest) (jobdb.Interlude, error) {
+	return jobdb.Interlude{}, jobdb.ErrInterludeReadsUnsupported
+}
+
+func (r replayReadOnlyRuntime) OpenInterludeArtifact(context.Context, jobdb.OpenInterludeArtifactRequest) (jobdb.ArtifactReader, error) {
+	return nil, jobdb.ErrInterludeReadsUnsupported
+}
+
+func (r replayReadOnlyRuntime) InterludeStartup(context.Context, jobdb.InterludeTaskAccess) (jobdb.InterludeStartup, error) {
+	return jobdb.InterludeStartup{}, jobdb.ErrInterludeReadsUnsupported
+}
+
+func (r replayReadOnlyRuntime) ListStartupInterludes(context.Context, jobdb.InterludeTaskAccess, jobdb.InterludeStartup, int64, int) (jobdb.InterludePage, error) {
+	return jobdb.InterludePage{}, jobdb.ErrInterludeReadsUnsupported
+}
+
+func (r replayReadOnlyRuntime) ListMixedChaptersV2(context.Context, jobdb.ListMixedChaptersV2Request) (jobdb.MixedChapterPageV2, error) {
+	return jobdb.MixedChapterPageV2{}, jobdb.ErrInterludeReadsUnsupported
+}
+
 func (r replayReadOnlyRuntime) OpenArtifact(ctx context.Context, ref ArtifactRef) (ArtifactReader, error) {
 	return r.runtime.OpenArtifact(ctx, ref)
 }

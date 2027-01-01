@@ -13,7 +13,7 @@ import (
 )
 
 type taskComments struct {
-	api        jobdb.CommentsV2
+	api        jobdb.InterludeReader
 	invocation context.Context
 	lease      jobdb.ExecutionLease
 	job        jobdb.JobKey
@@ -26,9 +26,9 @@ type taskComments struct {
 	closeErr   error
 }
 
-func (comments *taskComments) bind(ctx context.Context, access jobdb.CommentTaskAccess) (context.Context, error) {
+func (comments *taskComments) bind(ctx context.Context, access jobdb.InterludeTaskAccess) (context.Context, error) {
 	opener, ok := comments.api.(interface {
-		OpenCommentInvocationV2(context.Context, jobdb.CommentTaskAccess, func() string) (context.Context, func() error, error)
+		OpenInterludeInvocation(context.Context, jobdb.InterludeTaskAccess, func() string) (context.Context, func() error, error)
 	})
 	if !ok {
 		return ctx, nil
@@ -39,7 +39,7 @@ func (comments *taskComments) bind(ctx context.Context, access jobdb.CommentTask
 		return nil, err
 	}
 	if comments.binding == nil {
-		bound, closeBinding, err := opener.OpenCommentInvocationV2(comments.invocation, access, func() string { return executionLeaseToken(comments.lease) })
+		bound, closeBinding, err := opener.OpenInterludeInvocation(comments.invocation, access, func() string { return executionLeaseToken(comments.lease) })
 		if err != nil {
 			return nil, err
 		}
@@ -58,33 +58,33 @@ func (comments *taskComments) finish() error {
 	return comments.closeErr
 }
 
-func (comments *taskComments) access() (jobdb.CommentTaskAccess, error) {
+func (comments *taskComments) access() (jobdb.InterludeTaskAccess, error) {
 	if comments == nil {
-		return jobdb.CommentTaskAccess{}, jobdb.ErrCommentsUnsupported
+		return jobdb.InterludeTaskAccess{}, jobdb.ErrInterludeReadsUnsupported
 	}
 	if err := comments.invocation.Err(); err != nil {
-		return jobdb.CommentTaskAccess{}, err
+		return jobdb.InterludeTaskAccess{}, err
 	}
 	workerID := comments.workerID
 	if identity, ok := comments.lease.(interface{ LeaseWorkerID() string }); ok && identity.LeaseWorkerID() != "" {
 		workerID = identity.LeaseWorkerID()
 	}
-	return jobdb.CommentTaskAccess{JobKey: comments.job, LeaseID: comments.lease.LeaseID(), WorkerID: workerID, LeaseToken: executionLeaseToken(comments.lease)}, nil
+	return jobdb.InterludeTaskAccess{JobKey: comments.job, LeaseID: comments.lease.LeaseID(), WorkerID: workerID, LeaseToken: executionLeaseToken(comments.lease)}, nil
 }
 
-// TaskCommentSubscriptionV2 belongs to one invocation. Startup is in ascending
+// TaskInterludeSubscription belongs to one invocation. Startup is in ascending
 // sequence order. Call Listen only after exposing the end of the startup batch.
 // Neither opening nor listening changes durable workflow history.
-type TaskCommentSubscriptionV2 struct {
-	Startup  []jobdb.CommentV2
-	Snapshot jobdb.CommentStartupV2
+type TaskInterludeSubscription struct {
+	Startup  []jobdb.Interlude
+	Snapshot jobdb.InterludeStartup
 	comments *taskComments
 	frontier int64
 }
 
-// StartCommentsV2 opts in at task startup. It returns an ordered batch from
+// StartInterludes opts in at task startup. It returns an ordered batch from
 // one snapshot and never replays side effects. Call once, at entry to Run.
-func (tc TaskContext) StartCommentsV2(ctx context.Context) (*TaskCommentSubscriptionV2, error) {
+func (tc TaskContext) StartInterludes(ctx context.Context) (*TaskInterludeSubscription, error) {
 	access, err := tc.comments.access()
 	if err != nil {
 		return nil, err
@@ -98,18 +98,18 @@ func (tc TaskContext) StartCommentsV2(ctx context.Context) (*TaskCommentSubscrip
 	if err != nil {
 		return nil, err
 	}
-	snapshot, err := tc.comments.api.CommentStartupV2(ctx, access)
+	snapshot, err := tc.comments.api.InterludeStartup(ctx, access)
 	if err != nil {
 		return nil, err
 	}
-	subscription := &TaskCommentSubscriptionV2{Startup: []jobdb.CommentV2{}, Snapshot: snapshot, frontier: snapshot.Through, comments: tc.comments}
+	subscription := &TaskInterludeSubscription{Startup: []jobdb.Interlude{}, Snapshot: snapshot, frontier: snapshot.Through, comments: tc.comments}
 	var after int64
 	for {
 		access, err = tc.comments.access()
 		if err != nil {
 			return nil, err
 		}
-		page, err := tc.comments.api.ListStartupCommentsV2(ctx, access, snapshot, after, 100)
+		page, err := tc.comments.api.ListStartupInterludes(ctx, access, snapshot, after, 100)
 		if err != nil {
 			return nil, err
 		}
@@ -128,9 +128,9 @@ func (tc TaskContext) StartCommentsV2(ctx context.Context) (*TaskCommentSubscrip
 // callback runs serially, outside the execution engine. A callback error or
 // cancellation stops dispatch without failing or writing anything to the job.
 // Callback code should respect its context; it must not make replay decisions.
-func (subscription *TaskCommentSubscriptionV2) Listen(ctx context.Context, callback func(context.Context, jobdb.CommentV2) error) (context.CancelFunc, error) {
+func (subscription *TaskInterludeSubscription) Listen(ctx context.Context, callback func(context.Context, jobdb.Interlude) error) (context.CancelFunc, error) {
 	if subscription == nil || callback == nil {
-		return nil, jobdb.ErrInvalidComment
+		return nil, jobdb.ErrInvalidInterlude
 	}
 	access, err := subscription.comments.access()
 	if err != nil {
@@ -156,7 +156,7 @@ func (subscription *TaskCommentSubscriptionV2) Listen(ctx context.Context, callb
 			if err != nil {
 				return
 			}
-			page, err := subscription.comments.api.ListCommentsV2(ctx, jobdb.ListCommentsV2Request{CommentReadV2: jobdb.CommentReadV2{JobKey: access.JobKey, Task: &access}, After: after, Limit: 100})
+			page, err := subscription.comments.api.ListInterludes(ctx, jobdb.ListInterludesRequest{InterludeRead: jobdb.InterludeRead{JobKey: access.JobKey, Task: &access}, After: after, Limit: 100})
 			switch {
 			case err == nil:
 				for _, item := range page.Comments {
@@ -178,7 +178,7 @@ func (subscription *TaskCommentSubscriptionV2) Listen(ctx context.Context, callb
 					continue
 				}
 				after = max(after, page.Through)
-			case errors.Is(err, jobdb.ErrExecutionLeaseLost), errors.Is(err, jobdb.ErrJobNotFound), errors.Is(err, jobdb.ErrCommentsUnsupported):
+			case errors.Is(err, jobdb.ErrExecutionLeaseLost), errors.Is(err, jobdb.ErrJobNotFound), errors.Is(err, jobdb.ErrInterludeReadsUnsupported):
 				return
 			case errors.Is(err, jobdb.ErrLeasePermissionDenied) && !canRecover:
 				return
@@ -193,7 +193,7 @@ func (subscription *TaskCommentSubscriptionV2) Listen(ctx context.Context, callb
 	return cancel, nil
 }
 
-func dispatchComment(ctx context.Context, callback func(context.Context, jobdb.CommentV2) error, item jobdb.CommentV2) (proceed bool) {
+func dispatchComment(ctx context.Context, callback func(context.Context, jobdb.Interlude) error, item jobdb.Interlude) (proceed bool) {
 	defer func() {
 		if recover() != nil {
 			proceed = false
@@ -202,37 +202,37 @@ func dispatchComment(ctx context.Context, callback func(context.Context, jobdb.C
 	return callback(ctx, item) == nil
 }
 
-// ListCommentsV2 manually reads eligible comments, including older comments
+// ListInterludes manually reads eligible comments, including older comments
 // excluded from startup. The scope is always this live invocation's job.
-func (tc TaskContext) ListCommentsV2(ctx context.Context, after int64, through *int64, limit int) (jobdb.CommentPageV2, error) {
+func (tc TaskContext) ListInterludes(ctx context.Context, after int64, through *int64, limit int) (jobdb.InterludePage, error) {
 	access, err := tc.comments.access()
 	if err != nil {
-		return jobdb.CommentPageV2{}, err
+		return jobdb.InterludePage{}, err
 	}
 	ctx, cancel := invocationCallContext(ctx, tc.comments.invocation)
 	defer cancel()
 	ctx, err = tc.comments.bind(ctx, access)
 	if err != nil {
-		return jobdb.CommentPageV2{}, err
+		return jobdb.InterludePage{}, err
 	}
-	return tc.comments.api.ListCommentsV2(ctx, jobdb.ListCommentsV2Request{CommentReadV2: jobdb.CommentReadV2{JobKey: access.JobKey, Task: &access}, After: after, Through: through, Limit: limit})
+	return tc.comments.api.ListInterludes(ctx, jobdb.ListInterludesRequest{InterludeRead: jobdb.InterludeRead{JobKey: access.JobKey, Task: &access}, After: after, Through: through, Limit: limit})
 }
 
-func (tc TaskContext) GetCommentV2(ctx context.Context, id string) (jobdb.CommentV2, error) {
+func (tc TaskContext) GetInterlude(ctx context.Context, id string) (jobdb.Interlude, error) {
 	access, err := tc.comments.access()
 	if err != nil {
-		return jobdb.CommentV2{}, err
+		return jobdb.Interlude{}, err
 	}
 	ctx, cancel := invocationCallContext(ctx, tc.comments.invocation)
 	defer cancel()
 	ctx, err = tc.comments.bind(ctx, access)
 	if err != nil {
-		return jobdb.CommentV2{}, err
+		return jobdb.Interlude{}, err
 	}
-	return tc.comments.api.GetCommentV2(ctx, jobdb.GetCommentV2Request{CommentReadV2: jobdb.CommentReadV2{JobKey: access.JobKey, Task: &access}, ID: id})
+	return tc.comments.api.GetInterlude(ctx, jobdb.GetInterludeRequest{InterludeRead: jobdb.InterludeRead{JobKey: access.JobKey, Task: &access}, ID: id})
 }
 
-func (tc TaskContext) OpenCommentArtifactV2(ctx context.Context, id, name string) (jobdb.ArtifactReader, error) {
+func (tc TaskContext) OpenInterludeArtifact(ctx context.Context, id, name string) (jobdb.ArtifactReader, error) {
 	access, err := tc.comments.access()
 	if err != nil {
 		return nil, err
@@ -243,5 +243,5 @@ func (tc TaskContext) OpenCommentArtifactV2(ctx context.Context, id, name string
 	if err != nil {
 		return nil, err
 	}
-	return tc.comments.api.OpenCommentArtifactV2(ctx, jobdb.OpenCommentArtifactV2Request{GetCommentV2Request: jobdb.GetCommentV2Request{CommentReadV2: jobdb.CommentReadV2{JobKey: access.JobKey, Task: &access}, ID: id}, Name: name})
+	return tc.comments.api.OpenInterludeArtifact(ctx, jobdb.OpenInterludeArtifactRequest{GetInterludeRequest: jobdb.GetInterludeRequest{InterludeRead: jobdb.InterludeRead{JobKey: access.JobKey, Task: &access}, ID: id}, Name: name})
 }

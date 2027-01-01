@@ -8,7 +8,7 @@ var (
 	_ jobdb.CellRestoreRuntime        = (*Runtime)(nil)
 	_ jobdb.CellConfigurationAdmin    = (*Runtime)(nil)
 	_ jobdb.CellSecretAdmin           = (*Runtime)(nil)
-	_ jobdb.CommentsV2                = (*Runtime)(nil)
+	_ jobdb.InterludeReader           = (*Runtime)(nil)
 	_ jobdb.ConfigurationAdmin        = (*Runtime)(nil)
 	_ jobdb.JobDeletionRuntime        = (*Runtime)(nil)
 	_ jobdb.JobMetadataRuntime        = (*Runtime)(nil)

@@ -26,7 +26,7 @@ func validCommentInvocationID(id string) bool {
 	return err == nil && parsed.Version() == 4 && parsed.String() == id
 }
 
-// OpenCommentInvocationV2 binds owner comment calls and new comment delegations
+// OpenInterludeInvocation binds owner comment calls and new comment delegations
 // to this invocation. The returned context follows replacement bindings; grants
 // already issued remain tied to their issuing ID. Close waits for acknowledged
 // revocation or expiry and reports a failure to revoke any known binding.
@@ -35,23 +35,23 @@ func validCommentInvocationID(id string) bool {
 // if ctx has been canceled.
 // currentToken, if non-nil, supplies the latest owner token for the same lease
 // on renew, recovery, and close. It must be safe to call from the renewal goroutine.
-func (r *Runtime) OpenCommentInvocationV2(ctx context.Context, task jobdb.CommentTaskAccess, currentToken func() string) (context.Context, func() error, error) {
+func (r *Runtime) OpenInterludeInvocation(ctx context.Context, task jobdb.InterludeTaskAccess, currentToken func() string) (context.Context, func() error, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
 	sentAt := time.Now()
 	possibleUntil := sentAt.Add(commentInvocationTTL)
-	id, err := r.registerCommentInvocation(ctx, jobdb.CommentReadV2{JobKey: task.JobKey, Task: &task}, sentAt)
+	id, err := r.registerCommentInvocation(ctx, jobdb.InterludeRead{JobKey: task.JobKey, Task: &task}, sentAt)
 	if err != nil {
 		waitForCommentInvocationExpiry(possibleUntil)
 		return nil, nil, err
 	}
-	read := func() jobdb.CommentReadV2 {
+	read := func() jobdb.InterludeRead {
 		access := task
 		if currentToken != nil {
 			access.LeaseToken = currentToken()
 		}
-		return jobdb.CommentReadV2{JobKey: task.JobKey, Task: &access}
+		return jobdb.InterludeRead{JobKey: task.JobKey, Task: &access}
 	}
 	var current atomic.Value
 	current.Store(id)
@@ -71,8 +71,8 @@ func (r *Runtime) OpenCommentInvocationV2(ctx context.Context, task jobdb.Commen
 	return bound, closeInvocation, nil
 }
 
-func (runtime *Runtime) registerCommentInvocation(ctx context.Context, read jobdb.CommentReadV2, sentAt time.Time) (string, error) {
-	path := commentPath(read) + "/invocation"
+func (runtime *Runtime) registerCommentInvocation(ctx context.Context, read jobdb.InterludeRead, sentAt time.Time) (string, error) {
+	path := runtime.commentPath(read) + "/invocation"
 	response, err := runtime.commentRequestAt(ctx, http.MethodPost, read, path, nil, nil, sentAt)
 	if err != nil {
 		return "", err
@@ -85,12 +85,12 @@ func (runtime *Runtime) registerCommentInvocation(ctx context.Context, read jobd
 	return id, nil
 }
 
-func (runtime *Runtime) runCommentInvocation(ctx context.Context, read func() jobdb.CommentReadV2, id string, possibleUntil time.Time, publish func(string)) error {
+func (runtime *Runtime) runCommentInvocation(ctx context.Context, read func() jobdb.InterludeRead, id string, possibleUntil time.Time, publish func(string)) error {
 	call := func(ctx context.Context, method string, sentAt time.Time) error {
 		requestCtx, cancel := context.WithTimeout(commentinvocation.Bind(ctx, id), commentInvocationRefresh)
 		defer cancel()
 		access := read()
-		reply, err := runtime.commentRequestAt(requestCtx, method, access, commentPath(access)+"/invocation", nil, nil, sentAt)
+		reply, err := runtime.commentRequestAt(requestCtx, method, access, runtime.commentPath(access)+"/invocation", nil, nil, sentAt)
 		if err == nil {
 			reply.Body.Close()
 		}
